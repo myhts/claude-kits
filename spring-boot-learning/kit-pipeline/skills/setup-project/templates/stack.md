@@ -80,8 +80,12 @@ What Claude must not read in this repository: secrets, client data, personal dat
   such as `cat`, in this session and in every agent it starts.
 - **What it doesn't stop:** a shell command that reads files without naming them, such as `grep -r` or a script.
   Claude Code's sandbox closes that, from these same rules: `"sandbox": {"enabled": true}` in a settings file, on
-  macOS, Linux and WSL2 (not on Windows itself). The kit leaves that choice to you: inside the sandbox the project's
-  own commands can't read these files either, and Docker doesn't run there.
+  macOS, Linux and WSL2 (not on Windows itself). The kit leaves that choice to you, because it has a cost and a
+  limit. Inside the sandbox the project's own commands can't read these files either. On a trial with a project of
+  11 services (2026-12-04), Go, Gradle, Docker and GitHub commands all failed until their cache folders, package
+  hosts and local ports were allowed and `docker` and `gh` were let out of the sandbox. A command let out runs with
+  full access: `docker run -v` then read a protected file. For a real seal, run Claude in a container or virtual
+  machine that doesn't hold the data.
 - **What was measured** (2026-12-04, Claude Code 2.1.311 on macOS, a throwaway project with invented secrets, run
   by `kit-check/verify-protected-paths.sh`): the rules refused every read through the file tools and `cat`, from
   the session and from an agent it started. `grep -r` and a one-line script read every protected file. With the
