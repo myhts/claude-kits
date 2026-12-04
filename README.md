@@ -36,7 +36,7 @@ and doesn't build: it writes its own folder and debugger configs, and asks befor
 /pipeline:setup-project
 ```
 
-It looks around, asks six questions in one round (each with a recommended answer), shows what it will write, then
+It looks around, asks seven questions in one round (each with a recommended answer), shows what it will write, then
 writes it.
 
 **3. Start your first feature** by describing it in a sentence:
@@ -76,6 +76,9 @@ Pick the default in `/setup-project`. Change it for one ticket by adding a mode:
 - 🛑 **Claude can't merge.** A hook blocks merges, pushes to `main`, force pushes, commits that skip the git hooks,
   and commands that throw work or data away. Your review leaves a record tied to the PR's latest commit, and a
   required check reads that record.
+- 🔒 **You name what Claude can't read.** At setup you list the files and folders that hold secrets or client data,
+  and each becomes a rule Claude Code enforces on its file tools, in the session and in every agent. The stack card
+  says what the rules don't stop and how the sandbox closes it.
 - ✂️ **Small PRs.** One ticket is one PR of about 400 lines, tested at seams you agreed on before any code was written.
 - 👀 **Two reviewers that see different things.** One knows the project; the other reads only the code. In blind-graded
   tests, each caught defects the other missed. You choose once, at setup, which model each reviewer runs on. A test

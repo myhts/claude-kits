@@ -81,6 +81,14 @@ Added 2026-11-25 (pipeline 0.6.6):
   and of each agent. `/implement` ends its PR comment with the table and `/human-review` ends its record with it.
   Checked in `verify-pipeline.sh` on a made-up session.
 
+Added 2026-12-04 (pipeline 0.6.7):
+- Protected paths: `skills/setup-project/protected-paths.sh` writes a deny rule for reading into
+  `.claude/settings.json` for each file or folder the human names, and suggests candidates from names alone. A
+  seventh question in `setup-project`, the argument `protected-paths` to add entries later, and a "Protected paths"
+  section in the stack card template. Checked offline in `verify-pipeline.sh`, and against a live Claude in
+  `kit-check/verify-protected-paths.sh`. The idea of limiting what an agent can reach per task comes from Monzo's
+  "Building Agent Chip" (https://monzo.com/blog/building-agent-chip); the rules and the sandbox are Claude Code's own.
+
 Added 2026-11-27:
 - `kit/CLAUDE.md`: "Ask before" also names deleting data and removing or loosening a test or an assertion, to match
   the `implementer`'s ask-first list from pipeline 0.6.5.

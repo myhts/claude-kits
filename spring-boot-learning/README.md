@@ -109,8 +109,14 @@ The `pipeline` plugin is checked by `kit-check/verify-pipeline.sh`, offline exce
 skills match mattpocock/skills at the pinned commit byte for byte; the merge guard blocks 47 dangerous commands
 (merges, pushes to `main`, force pushes, skipped git hooks, deleted work or data) and lets 33 safe ones through; the
 marketplace validates and every plugin installs and loads in a throwaway home; `/next` names the expected step for
-26 repo states and `protect-main.sh` sends the right ruleset in 6 cases, both with `gh` stubbed; and `usage.sh`
-adds up a made-up session in 3 cases, counting a reply stored twice once.
+26 repo states and `protect-main.sh` sends the right ruleset in 6 cases, both with `gh` stubbed; `usage.sh`
+adds up a made-up session in 3 cases, counting a reply stored twice once; and `protected-paths.sh` turns 11 entries
+into the right rules, refuses 12, only adds, and suggests from file names without opening a file.
+
+`kit-check/verify-protected-paths.sh` tries those rules against a live Claude, on your own login: a throwaway project
+of invented secrets, read through the file tools, `cat`, an agent, `grep -r` and a script, first with the rules
+alone and then with the sandbox on. Run it after changing `protected-paths.sh`, and when a Claude Code release
+changes permissions or the sandbox.
 
 The `build-templates` files are checked by `kit-check/verify-templates.sh`: it builds the image from the template
 Dockerfile, runs it with the template compose file on 127.0.0.1 ports, calls the API, checks the user, JVM flags

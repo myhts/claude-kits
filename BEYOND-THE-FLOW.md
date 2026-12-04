@@ -465,6 +465,7 @@ without a test or a cited source.
 | The merge guard blocks the right things | It is fed 47 dangerous commands and 33 safe ones | `verify-pipeline.sh` |
 | `/next` names the right step | It is run against 26 different repo states | `verify-pipeline.sh` |
 | The time-and-usage table adds up | It is run on a made-up session with a reply stored twice and an agent from before the command | `verify-pipeline.sh` |
+| Protected files stay unread | A live Claude tries each invented secret through its file tools, `cat`, an agent, `grep -r` and a script. The file tools, `cat` and the agent's Read are refused; `grep -r` and the script are refused once the sandbox is on. The script that writes the rules is fed 11 entries and 12 it must refuse | `verify-protected-paths.sh`, `verify-pipeline.sh` |
 | The adopted skills are unchanged | They are compared with Matt Pocock's originals, byte for byte | `verify-pipeline.sh` |
 | Two reviewers beat one | A blind-graded comparison on code with known defects. They tied, and each found things the other missed | `reviewer-eval/` |
 | The rewritten project reviewer is better | It found all 10 planted defects in every run, and scored 31.8 against 27.2 for the version it replaced | `reviewer-eval/` |
@@ -472,7 +473,7 @@ without a test or a cited source.
 | The explorer reads code correctly on a cheaper model | Three models read an 11-service app and were scored against an answer key taken from the code. The mid-size model found everything at half the cost | `explorer-eval/` |
 | The add-ons install and run | Each is installed into a copy of a project and run end to end | `verify-e2e.sh`, `verify-ai.sh`, `verify-web.sh` |
 
-None of these calls the real model or needs a key.
+None of these needs an API key. Only the protected-files check calls the real model: two short sessions on your own Claude Code login.
 
 ### How a changed agent is judged
 
