@@ -134,15 +134,22 @@ write yourself.
 | | |
 |---|---|
 | **You&nbsp;type** | `claude plugin marketplace add myhts/claude-kits --scope project` and `claude plugin install pipeline@kits --scope project` in a terminal, then `/pipeline:setup-project` in Claude Code |
-| **Claude** | looks at the repo (stack, existing commands, CI, docs), then asks **six questions in one round**: pack, build mode, domain layout, PR budget, CI checks, and which model each reviewer runs on. Each comes with a recommended answer |
+| **Claude** | looks at the repo (stack, existing commands, CI, docs), then asks **seven questions in one round**: pack, build mode, domain layout, PR budget, CI checks, which model each reviewer runs on, and which files and folders Claude must not read. Each comes with a recommended answer |
 | **You** | answer, or say "yes" to take the recommendations. Then approve the list of files it will write |
-| **You&nbsp;get** | the stack card `docs/agents/stack.md` (commands, mode, budget, review models, deploy target), `CODING_STANDARDS.md`, the tracker and domain notes, two short blocks in `CLAUDE.md`, the PR checks (`pr-size`, `human-review`, and `ci.yml` if you had none), the labels the planning steps use and, once the setup is on `main`, a GitHub ruleset that protects it |
+| **You&nbsp;get** | the stack card `docs/agents/stack.md` (commands, mode, budget, review models, protected paths, deploy target), the rules in `.claude/settings.json` that keep Claude from reading the files you named, `CODING_STANDARDS.md`, the tracker and domain notes, two short blocks in `CLAUDE.md`, the PR checks (`pr-size`, `human-review`, and `ci.yml` if you had none), the labels the planning steps use and, once the setup is on `main`, a GitHub ruleset that protects it |
 | **Done&nbsp;when** | every command in the stack card has run once, or says "not set up yet" |
 
 **Then protect `main`.** Once the setup is merged, `/pipeline:setup-project protect` adds a GitHub ruleset: every
 change goes through a PR, the `human-review` check and CI must pass, and nobody can force-push or delete `main`, admins
 included. It's free on public repositories. When CI gains a job later, `/pipeline:next` names it and the same command
 adds it. Loosening the ruleset or switching it off stays yours, in Settings → Rules.
+
+**What Claude can't read.** The setup lists what looks like secrets or client data, from file and folder names alone,
+and asks which of it Claude must not read. Each answer becomes a rule in `.claude/settings.json`: Claude's file tools
+and commands such as `cat` are then refused on those files, in the session and in every agent. A command that reads
+files without naming them, such as `grep -r`, still gets through; Claude Code's sandbox closes that from the same
+rules, and the stack card says how and what it costs. `/pipeline:setup-project protected-paths` adds an entry later.
+These are a project's defaults: an organisation enforces its own list through Claude Code's managed settings.
 
 <details>
 <summary><b>Tips and variations</b></summary>

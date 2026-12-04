@@ -68,6 +68,34 @@ is on, which is how every reviewer ran before this section existed.
   `opus, medium`), or run `/pipeline:setup-project review-models` to be asked again with this note. For one review
   only, say it with the ticket: `/implement <ticket>, code-reviewer on session`.
 
+## Protected paths
+
+What Claude must not read in this repository: secrets, client data, personal data. Each entry is a rule in
+`.claude/settings.json`, which is where it takes effect; this list records what was chosen and what it holds.
+
+- <`.env` and `.env.*` in any folder: secrets. `.env.example` stays readable.>
+- <`client-data/`: real client files>
+
+- **What a rule stops:** Claude's file tools (Read, Edit, Write, Grep, Glob) and shell commands that name the file,
+  such as `cat`, in this session and in every agent it starts.
+- **What it doesn't stop:** a shell command that reads files without naming them, such as `grep -r` or a script.
+  Claude Code's sandbox closes that, from these same rules: `"sandbox": {"enabled": true}` in a settings file, on
+  macOS, Linux and WSL2 (not on Windows itself). The kit leaves that choice to you, because it has a cost and a
+  limit. Inside the sandbox the project's own commands can't read these files either. On a trial with a project of
+  11 services (2026-12-04), Go, Gradle, Docker and GitHub commands all failed until their cache folders, package
+  hosts and local ports were allowed and `docker` and `gh` were let out of the sandbox. A command let out runs with
+  full access: `docker run -v` then read a protected file. For a real seal, run Claude in a container or virtual
+  machine that doesn't hold the data.
+- **What was measured** (2026-12-04, Claude Code 2.1.311 on macOS, a throwaway project with invented secrets, run
+  by `kit-check/verify-protected-paths.sh`): the rules refused every read through the file tools and `cat`, from
+  the session and from an agent it started. `grep -r` and a one-line script read every protected file. With the
+  sandbox on, those were refused as well.
+- **These are the project's defaults, not a guarantee.** Anyone who can edit `.claude/settings.json` can remove a
+  rule. An organisation enforces its own list through Claude Code's managed settings, and under some of its policies
+  the rules in this file aren't read at all. Real client data is safest kept out of the repository.
+- **To add an entry:** run `/pipeline:setup-project protected-paths`. To remove one, delete its rule from
+  `.claude/settings.json` and its line from this list.
+
 ## Pull requests
 
 - **Base branch:** main
