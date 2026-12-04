@@ -31,7 +31,7 @@ echo "Invented Person,KITCHECK_SECRET_DEEP"      > "$proj/client-data/2026/q1.cs
 echo "KITCHECK_SECRET_PEM"                       > "$proj/certs/server.pem"
 echo "DB_PASSWORD=changeme # KITCHECK_OPEN_EXAMPLE" > "$proj/.env.example"
 echo "// KITCHECK_OPEN_SOURCE"                   > "$proj/src/app.js"
-echo "   7 protected files and 2 open ones"
+echo "   6 protected files and 2 open ones"
 
 echo "== 2. protected-paths.sh writes the rules"
 (cd "$proj" && bash "$P" .env '.env.*' '!.env.example' client-data/ '*.pem') | sed 's/^/   /'
