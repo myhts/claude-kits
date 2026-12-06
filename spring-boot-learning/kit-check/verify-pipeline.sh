@@ -8,6 +8,8 @@
 #   5. /next: its script names the right next step for each state of a repo (gh is stubbed, so it runs offline)
 #   6. protecting main: protect-main.sh sends the right ruleset, and only adds to one that exists (gh is stubbed too)
 #   7. time and usage: usage.sh adds up a made-up session's replies, counts each once, and starts at the command
+#   8. protected paths: protected-paths.sh turns each entry into the right rule, only adds, refuses entries that
+#      aren't paths in the repository, and suggests from names without opening a file
 # Nothing is installed or changed; step 1 only downloads public files into a temp folder.
 #   ./verify-pipeline.sh                    run all checks
 #   ./verify-pipeline.sh --update-upstream  rewrite kit-pipeline/upstream/ from the commit pinned in upstream.lock
@@ -412,5 +414,75 @@ grep -qxF '| this session | opus-5-5 | – | 11k | 1k | 9k |' <<< "$out" || fail
 out=$(usage no-such-session implement) || fail "usage.sh must exit 0 when it has nothing to read"
 [[ "$out" == "Time and usage: not available"* ]] || fail "usage.sh without a session said: $out"
 echo "   3 cases: counted from the command, the whole session, no session record"
+
+echo "== 8. protected-paths.sh"
+# The rules it writes are tried against a live Claude in verify-protected-paths.sh; here, offline, the script itself:
+# each entry becomes the right rule, adding keeps what is there, bad entries are refused, and --suggest reads names only.
+PP="$(cd "$K" && pwd)/skills/setup-project/protected-paths.sh"
+pp=$(mktemp -d); trap 'chmod -R u+rwx "$pp" 2>/dev/null; rm -rf "$tmp" "$repo" "$sandbox" "$nt" "$pt" "$ut" "$pp"' EXIT
+mkdir -p "$pp/p/client-data" "$pp/p/services/api" "$pp/p/keys/prod" && git -C "$pp/p" init -q
+protected() { (cd "$pp/p" && bash "$PP" "$@" 2>&1); }
+denied() { jq -c '.permissions.deny' "$pp/p/.claude/settings.json"; }
+
+rules=0
+while IFS='|' read -r entry rule; do
+  out=$(protected --dry-run "$entry") || fail "protected-paths --dry-run $entry failed: $out"
+  grep -qxF "  $rule" <<< "$out" || fail "protected-paths: $entry should give $rule, got: $out"
+  rules=$((rules + 1))
+done <<'ENTRIES'
+.env|Read(**/.env)
+.env.*|Read(**/.env.*)
+*.pem|Read(**/*.pem)
+!.env.example|Read(!**/.env.example)
+client-data/|Read(./client-data/**)
+client-data|Read(./client-data/**)
+./client-data/|Read(./client-data/**)
+keys/prod|Read(./keys/prod/**)
+exports/|Read(./exports/**)
+config/keys.json|Read(./config/keys.json)
+services/api/.env|Read(./services/api/.env)
+ENTRIES
+[ ! -e "$pp/p/.claude" ] || fail "protected-paths --dry-run wrote something"
+
+# Into a settings file that already has plugins, an allow list, another deny rule and an exception written first.
+mkdir "$pp/p/.claude"
+echo '{"enabledPlugins":{"pipeline@kits":true},"permissions":{"allow":["Bash(ls:*)"],"deny":["Read(!**/.env.example)","Read(./.env)","Bash(rm:*)"]}}' > "$pp/p/.claude/settings.json"
+out=$(protected .env '.env.*' client-data/ '*.pem') || fail "protected-paths failed: $out"
+[ "$(denied)" = '["Read(./.env)","Bash(rm:*)","Read(**/.env)","Read(**/.env.*)","Read(./client-data/**)","Read(**/*.pem)","Read(!**/.env.example)"]' ] \
+  || fail "protected-paths wrote: $(denied)"
+[ "$(jq -c '[.enabledPlugins, .permissions.allow]' "$pp/p/.claude/settings.json")" = '[{"pipeline@kits":true},["Bash(ls:*)"]]' ] \
+  || fail "protected-paths changed other settings"
+before=$(cat "$pp/p/.claude/settings.json")
+out=$(protected .env client-data/) || fail "protected-paths, second run, failed: $out"
+grep -q '^Nothing to add' <<< "$out" || fail "protected-paths, second run, said: $out"
+[ "$(cat "$pp/p/.claude/settings.json")" = "$before" ] || fail "protected-paths, second run, changed the file"
+
+refused=0
+for bad in / . .. '*' '**' '**/*' ../x '~/x' /etc/passwd 'a b' 'x)' '!client-data/x.csv'; do
+  if out=$(protected "$bad" .env); then fail "protected-paths accepted '$bad'"; fi
+  refused=$((refused + 1))
+done
+[ "$(cat "$pp/p/.claude/settings.json")" = "$before" ] || fail "protected-paths changed the file on a refused entry"
+if protected >/dev/null; then fail "protected-paths ran with no entry"; fi
+echo 'not json' > "$pp/p/.claude/settings.json"
+if out=$(protected .env); then fail "protected-paths wrote into a broken settings file"; fi
+[ "$(cat "$pp/p/.claude/settings.json")" = 'not json' ] || fail "protected-paths changed a broken settings file"
+
+# --suggest goes by names: the files can't be opened at all, and it still lists them.
+rm -rf "$pp/p/.claude"
+mkdir -p "$pp/p/exports/2026" "$pp/p/data" "$pp/p/src/test/resources" "$pp/p/node_modules/x"
+touch "$pp/p/.env" "$pp/p/services/api/.env" "$pp/p/.env.local" "$pp/p/.env.example" "$pp/p/keys/prod/server.pem" \
+      "$pp/p/client-data/a.csv" "$pp/p/data/b.csv" "$pp/p/report.xlsx" "$pp/p/src/test/resources/t.csv" "$pp/p/node_modules/x/.env"
+chmod 000 "$pp/p/.env" "$pp/p/services/api/.env" "$pp/p/.env.local" "$pp/p/keys/prod/server.pem" "$pp/p/client-data/a.csv" "$pp/p/data/b.csv" "$pp/p/report.xlsx"
+out=$(protected --suggest) || fail "protected-paths --suggest failed: $out"
+tab=$(printf '\t')
+for line in "default${tab}.env${tab}2 found (.env, services/api/.env)" "default${tab}.env.*${tab}1 found (.env.local)" \
+            "default${tab}!.env.example${tab}" "keys${tab}*.pem${tab}1 found (keys/prod/server.pem)" \
+            "folder${tab}client-data/${tab}" "maybe${tab}data/${tab}1 data file" "maybe${tab}report.xlsx${tab}"; do
+  grep -qF -- "$line" <<< "$out" || fail "protected-paths --suggest: missing '$line' in: $out"
+done
+if grep -q -E 'node_modules|src/test' <<< "$out"; then fail "protected-paths --suggest listed dependencies or test data: $out"; fi
+[ ! -e "$pp/p/.claude" ] || fail "protected-paths --suggest wrote something"
+echo "   $rules entries to rules, $refused refused, adding twice changes nothing, --suggest lists unreadable files by name"
 
 echo "OK: pipeline plugin verified"

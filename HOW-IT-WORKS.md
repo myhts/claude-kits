@@ -82,7 +82,7 @@ or a failing test. Make the change, open a pull request, and go straight to your
 
 **In one line:** it writes down the facts about your project, so no later step has to guess them.
 
-- **What it does.** Claude reads the repo, asks six questions in one round, shows the list of files it will write, and
+- **What it does.** Claude reads the repo, asks seven questions in one round, shows the list of files it will write, and
   waits for your OK.
 - **Why it exists.** An agent that does not know your test command, your stack or your rules will invent them. Written
   down once, every command reads the same facts.
@@ -90,9 +90,14 @@ or a failing test. Make the change, open a pull request, and go straight to your
   ask it to change.
 - **In a normal team:** the onboarding page and the team's working agreement.
 
-The six questions are: which stack pack, which build mode, one glossary or several, the PR size budget, whether to
-add the PR checks, and which model each reviewer runs on. Each comes with a recommended answer, so "yes" is enough.
-The last one is asked once and saved, so no ticket stops to ask it again. The stack card says how to change it later.
+The seven questions are: which stack pack, which build mode, one glossary or several, the PR size budget, whether to
+add the PR checks, which model each reviewer runs on, and which files and folders Claude must not read. Each comes
+with a recommended answer, so "yes" is enough. The last two are asked once and saved, so no ticket stops to ask them
+again. The stack card says how to change them later.
+
+For the last question, Claude lists what looks like secrets or client data, going by file and folder names without
+opening anything. Each entry you confirm becomes a rule in `.claude/settings.json` that Claude Code enforces on its
+file tools. The stack card records what the rules stop and the one thing they don't.
 
 | File it writes | What it holds | Who reads it |
 | --- | --- | --- |

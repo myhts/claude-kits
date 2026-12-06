@@ -1,6 +1,6 @@
 ---
 name: setup-project
-description: "Set up a repository for the delivery pipeline: stack card, tracker and domain docs, coding standards, CLAUDE.md pointers, the pack plugin, labels, PR checks, and a GitHub ruleset that protects main. Run once per repo, before the other pipeline skills; with the argument protect, it only adds or updates the protection; with review-models, it only asks which model each reviewer runs on."
+description: "Set up a repository for the delivery pipeline: stack card, tracker and domain docs, coding standards, CLAUDE.md pointers, the pack plugin, labels, PR checks, and a GitHub ruleset that protects main. Run once per repo, before the other pipeline skills; with the argument protect, it only adds or updates the protection; with review-models, it only asks which model each reviewer runs on; with protected-paths, it only asks which files and folders Claude must not read."
 disable-model-invocation: true
 ---
 
@@ -12,6 +12,10 @@ With the argument `protect`, do only step 1's GitHub bullet and step 5.
 With the argument `review-models`, do only question 6 of step 2. Show what the stack card says now, ask, then write
 the answer into the card's "Review models" section (add the section from the template if the card has none) and
 repeat the note on how to change it.
+
+With the argument `protected-paths`, do only step 1's last bullet and question 7 of step 2. Then run the script with
+the human's entries, show what it printed, and bring the card's "Protected paths" section in line (add the section
+from the template if the card has none).
 
 **A fresh session.** If this conversation already holds other work (the explorer, say), mention it in one line and
 suggest `/clear`, then the same command again: the setup reads the repository, not the conversation. Carry on if the
@@ -37,6 +41,9 @@ Look before asking. Record what you find:
 - **Tools:** `gh --version` (2.94 or later gives native sub-issue and blocking flags; older versions use the `gh api`
   fallbacks in the tracker doc, and work), `claude plugin marketplace list` (is `kits` registered, and from a GitHub
   repo or a local directory?).
+- **What Claude shouldn't read:** `bash "${CLAUDE_SKILL_DIR}/protected-paths.sh" --suggest`. It lists what looks like
+  secrets or client data, from file and folder names alone. Never open anything it names, to check it or for any
+  other reason: the human says what it holds.
 
 Done when every bullet has an answer or a "not present".
 
@@ -65,8 +72,13 @@ recommendation.
 
    Say that this is asked once: the answer goes into the stack card, no ticket stops to ask again, and the card says
    how to change it later.
+7. **Protected paths**: the files and folders Claude must not read. Show what `--suggest` printed as a table, and
+   recommend every `default`, `keys` and `folder` line. For each `maybe` line, ask whether the data is real or
+   invented. Then ask what else in the repository holds secrets, client data or personal data. Show the template's
+   "What a rule stops" and "What it doesn't stop" notes as they are. Say that this is asked once: the rules go into
+   `.claude/settings.json`, the list into the stack card, and the card says how to add to it later.
 
-Done when the user has answered or accepted all six.
+Done when the user has answered or accepted all seven.
 
 ## 3. Show the plan, then write
 
@@ -79,7 +91,11 @@ everything you weren't asked to change as it was.
   `spring@kits: .claude/skills/spring-boot/review-checklist.md` and the templates are
   `spring@kits: .claude/skills/build-templates/`. Anyone reading the card finds the plugin's folder with
   `claude plugin list --json` (its `installPath`). Fill the "Review models" table from question 6 and keep its
-  three notes.
+  three notes. Fill the "Protected paths" list from question 7, one entry a line with what it holds, and keep its
+  notes.
+- **Protected paths:** run `bash "${CLAUDE_SKILL_DIR}/protected-paths.sh" <entry>...` with the entries from question
+  7, and show what it printed. It writes a rule for each into `.claude/settings.json`, only adds, and leaves every
+  other setting as it was. If the human wants nothing protected, skip it and write "none" in the card.
 - **`docs/agents/issue-tracker.md`** from the upstream GitHub tracker template, and **`docs/agents/domain.md`** from the
   upstream domain template, set to the chosen layout.
 - **`CODING_STANDARDS.md`** from the template, only if the repo has none.
@@ -108,6 +124,8 @@ Tell the user, in a few lines:
 - **Review models:** what each reviewer runs on, and the three ways to change it: edit the stack card's "Review
   models" table, run `/pipeline:setup-project review-models`, or name a setting for one review when running
   `/implement`.
+- **Protected paths:** what Claude can no longer read here, the one thing the rules don't stop (the card's note),
+  and how to add an entry: `/pipeline:setup-project protected-paths`.
 - **Protecting `main`:** if the setup files are already on the default branch, go on to step 5 now. Otherwise the human
   commits them and merges them, then runs `/pipeline:setup-project protect`; `/pipeline:next` reminds them.
 - **`gh` older than 2.94:** suggest `brew upgrade gh`.
