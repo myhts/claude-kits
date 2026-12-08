@@ -7,4 +7,4 @@ each line does. `/pipeline:trace` writes the `.trace.json` beside each page; `tr
 
 | Trace | Kind | Answer | Steps | Read at |
 |---|---|---|---|---|
-| [Why does a retry create a second order?](retry-second-order.md) | bug | A retry carries the same `Idempotency-Key`, but the API makes a new order id for every request. Every duplicate check after that compares the order id, so none of them sees the retry. | 8 | `3f2a9c1` |
+| [Why does a retry create a second order?](retry-second-order.md) | bug | A retry carries the same `Idempotency-Key`, but the API makes a new order id for every request. | 8 | `3f2a9c1` |

@@ -31,6 +31,7 @@ The pills on each card say **who acts**: **YOU**, **CLAUDE**, or **CI** (GitHub 
 /pipeline:retro                      now and then
 /pipeline:next                       any time: where am I, and what do I type next?
 /pipeline:project-explorer           any time: how does this code work? (first, in an existing project)
+/pipeline:trace <question>           any time: one request followed through the code, line by line
 ```
 
 **One step, one session.** Start each command in a fresh session: `/clear`, or a new tab after a plugin update. The
@@ -548,6 +549,7 @@ writes the numbers itself.
 | `k8s/base`, `k8s/overlays/*` | `/deploy` | CI |
 | `docs/learning/LESSONS.md`, `PROGRESS.md` | learning projects | `/implement`, the implementer |
 | `docs/explorer/` (the page, `TOUR.md`, `FLOWS.md`, `PROGRESS.md`), debugger configs | `/project-explorer` | you, and anyone new to the code |
+| `docs/traces/` (one `.trace.json` and one page per question, and a `README.md` that lists them) | `/trace` | you, a reviewer, and anyone debugging that path |
 
 </details>
 
@@ -566,6 +568,7 @@ writes the numbers itself.
 | `/pipeline:retro` | after a milestone, or a repeated comment |
 | `/pipeline:next` | any time: which step you're on, and the one command to type next |
 | `/pipeline:project-explorer` | first in an existing project, then whenever you need to see how the code works |
+| `/pipeline:trace <question, ticket or PR>` | when one request is the question: why it goes wrong, how it works, or what path a change sits on |
 
 Skills the steps load by themselves: `event-storming`, `tdd`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`,
 `pr`, `research`, `prototype`, `wizard`. The slash menu finds every command as you type its short name.

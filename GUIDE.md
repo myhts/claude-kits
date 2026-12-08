@@ -31,7 +31,7 @@ Last updated 2026-11-14.
 
 | Plugin | For | Adds |
 |---|---|---|
-| `pipeline` | every project | The flow's commands (`/setup-project`, `/grill-with-docs`, `/wayfinder`, `/to-spec`, `/to-tickets`, `/implement`, `/human-review`, `/deploy`, `/retro`, `/next`), the skills they load (`event-storming`, `tdd`, `codebase-design`, `diagnosing-bugs` and more), the core skills (`system-design`, `distributed-systems`, `design-patterns`, `resilience-patterns`, `learning-loop`, `interview-drill`, `project-explorer`), seven agents, and the merge guard |
+| `pipeline` | every project | The flow's commands (`/setup-project`, `/grill-with-docs`, `/wayfinder`, `/to-spec`, `/to-tickets`, `/implement`, `/human-review`, `/deploy`, `/retro`, `/next`, `/trace`), the skills they load (`event-storming`, `tdd`, `codebase-design`, `diagnosing-bugs` and more), the core skills (`system-design`, `distributed-systems`, `design-patterns`, `resilience-patterns`, `learning-loop`, `interview-drill`, `project-explorer`), seven agents, and the merge guard |
 | `spring` | Spring Boot 4 | `spring-boot`, `testing-patterns`, `transactions`, `jpa-patterns`, `java-modern`, `java-concurrency`, `logging-patterns`, the Spring review checklist, and the build templates: Dockerfile, CI, a Kustomize base with staging and prod overlays, and the deploy workflow |
 | `e2e` | apps with a UI or flows | Playwright tests against the app and its databases in Testcontainers, the `e2e-tester` agent, and the Playwright MCP (localhost only) |
 | `spring-ai` | Spring services that call Claude | `llm-engineering` and the review checklist the reviewers use for model calls |
@@ -78,6 +78,7 @@ Add one to a repo with `claude plugin install <name>@kits --scope project`. For 
 | `/learning-loop` | The method: plan → primer → you build → see it work → review → explain back → record | |
 | `/interview-drill` | Interview questions about your own code, senior/staff feedback, scored | |
 | `/project-explorer` | Any codebase as an interactive map: request flows step by step with real data and verified breakpoints, debugger configs, guides, optional scaling labs ([3.8](#38-project-explorer)) | its README says what was tested |
+| `/trace` | One request followed through the code to answer one question: the steps in order, the exact lines, a note on each line. A script checks every line number, and says later which steps the code has moved under | `verify-pipeline.sh`, step 9 |
 | `spring-boot` | Boot 4 essentials and what changed from Boot 3 | kit-check |
 | `testing-patterns` | Which test for what; slices; Testcontainers 2; RestTestClient | kit-check |
 | `jpa-patterns` | N+1, fetching, optimistic locking, self-invocation, with query counting | kit-check (5 tests) |

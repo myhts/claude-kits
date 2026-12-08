@@ -89,6 +89,12 @@ Added 2026-12-04 (pipeline 0.6.7):
   `kit-check/verify-protected-paths.sh`. The idea of limiting what an agent can reach per task comes from Monzo's
   "Building Agent Chip" (https://monzo.com/blog/building-agent-chip); the rules and the sandbox are Claude Code's own.
 
+Added 2026-12-08 (pipeline 0.7.0):
+- `/pipeline:trace`: one request followed through the code to answer one question, a ticket or a pull request.
+  The skill writes `docs/traces/<id>.trace.json`; `skills/trace/tools/trace-build.mjs` checks every path and line
+  in it and writes the page, and `trace-check.mjs` lists the steps whose lines have changed since. Ours. The
+  example is invented. Checked offline in `verify-pipeline.sh`.
+
 Added 2026-11-27:
 - `kit/CLAUDE.md`: "Ask before" also names deleting data and removing or loosening a test or an assertion, to match
   the `implementer`'s ask-first list from pipeline 0.6.5.
