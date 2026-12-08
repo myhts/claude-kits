@@ -1,0 +1,124 @@
+# Trace format
+
+One trace is one file, `docs/traces/<id>.trace.json`: one request followed through the code to answer one question.
+You write this file. `tools/trace-build.mjs` checks it against the repository and writes the reading, `<id>.md`, and
+the folder's `README.md` from it. A complete example: `example/docs/traces/retry-second-order.trace.json`, with the
+page it becomes beside it.
+
+Text fields take a little Markdown: `` `code` `` and `**bold**`. Write each one as plain sentences.
+
+## The file
+
+```json
+{
+  "id": "retry-second-order",
+  "question": "Why does a retry create a second order?",
+  "kind": "bug",
+  "commit": "3f2a9c1",
+  "answer": "A retry carries the same key, but the API makes a new order id for every request. …",
+  "path": ["A client sends `POST /orders` …", "…", "…", "…", "…"],
+  "lanes": [{ "id": "api", "label": "API" }, { "id": "worker", "label": "Queue and worker" }],
+  "parts": [{ "id": "p1", "title": "The API accepts the order", "time": "milliseconds" }],
+  "steps": [],
+  "together": { "steps": [2, 3, 6], "why": "Step 2 gives the retry a new id, step 3 only compares ids, …" },
+  "follow": { "title": "One key, followed", "columns": ["Request", "Key", "Order id"], "rows": [["The first", "`k-1`", "`o-aaa`"]] },
+  "check": [["Which line decides that a retry is a new order?", [2]]],
+  "leftOut": "Checking the request body and looking up the price. Neither reads the key."
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | the file's name without `.trace.json`: lower-case words joined by hyphens |
+| `question` | the one question this trace answers. It is the page's title |
+| `kind` | `bug`, `how` or `change`. It picks the extra sections ([below](#what-each-kind-adds)) |
+| `commit` | the commit the code was read at: `git rev-parse --short HEAD`, or `uncommitted` outside git |
+| `answer` | the answer, in at most three sentences |
+| `path` | the whole route in five sentences, with no file names. Three to seven are accepted |
+| `lanes` | who can act: browser, API, queue, worker, database, outside. Each step names one |
+| `parts` | the stretches of the route, in order, named by who is acting. `time` is the scale it runs on (milliseconds, seconds); `note` is a sentence shown under the part's table; `watch` is how to see the part on a running system: a request to send, a log line, a query |
+| `steps` | [the steps](#a-step), at most 20 |
+| `together` | the steps that answer the question between them, and one or two sentences on how they combine. A `bug` trace must have it |
+| `follow` | one value followed through, as a table: one row per request or per moment, one column per place the value shows up. `note` says where the values came from when nothing was run |
+| `check` | three to five questions the page answers. A question can name the steps that answer it: `[question, [steps]]` |
+| `say` | two or three sentences that say the answer aloud. Written in `learn` and `build-with-me` projects, and when the human asks for it |
+| `leftOut` | one line on what the trace leaves out because it does not bear on the question |
+| `stopped` | `{ "after": 9, "why": "the handler is chosen at run time" }`: the trace could not find the next hop |
+| `change` | `{ "what": "PR 31: return the first order for a key seen before" }`. A `change` trace must have it |
+
+## A step
+
+```json
+{ "n": 2, "part": "p1", "lane": "api",
+  "what": "A new order id is made for every request. A retry gets a different one",
+  "where": ["src/orders/OrderController.ts", 16, 17],
+  "notes": { "16": "The client's key marks this purchase attempt. A retry sends the same key again",
+             "17": "Makes a fresh id. Nothing ties it to the key, so the retry's id is new too" },
+  "passes": "`key`, `orderId`",
+  "mark": "cause",
+  "stop": [17, "compare `key` and `orderId` on the first request and on the retry"] }
+```
+
+| Field | Meaning |
+|---|---|
+| `n` | 1, 2, 3 in order. The rest of the page refers to a step by this number |
+| `part`, `lane` | ids from `parts` and `lanes`. A part's steps stay together |
+| `what` | what happens, in one plain sentence; a second may add what matters about it. It is the step's row in the table |
+| `title` | optional: a shorter heading for the card. Without it the card uses the first sentence of `what` |
+| `where` | `[path, first line, last line]`, the path relative to the repository root. At most 12 lines. **The code is never stored**: the tool reads those lines from the file |
+| `outside` | in place of `where`, for a step in a library, a framework or another service: `{ "name": "the payment partner's API", "what": "what it does that matters here", "near": [path, line] }`. `near` is the nearest line of ours that depends on it |
+| `notes` | line number → what that line does **for this request**. Every line that acts on the request gets one; a bracket or a blank line gets none |
+| `passes` | what this step hands to the next: the values, the message, the row |
+| `next` | where the request goes from here, when it is not simply the following step: `[5]`, or `[[5, "the card is accepted"], [9, "it is refused"]]` for a branch. `[]` ends the path |
+| `mark` | `cause`: this step answers the question. `guard`: a check on the path that should catch the problem. Absent on the other steps |
+| `misses` | on a `guard`: why this check does not catch it |
+| `seen` | `read`: followed in the code. `run`: observed on a running system. Absent means `read` |
+| `stop` | `[line, what to inspect]`: where a breakpoint shows this step. Add `"hit"` as a third entry only after a breakpoint there was seen to stop, on a step whose `seen` is `run` |
+| `data` | only with `seen: run`: what was captured at this step, scrubbed |
+| `changed`, `before` | in a `change` trace: the lines of this step the change touches, and one sentence on what they did before |
+| `hash` | written by `trace-build.mjs`. Leave it alone |
+
+A note says what the line is for, in this request. "Declares a constant" is what the syntax says. "The client's key
+marks this purchase attempt" is what the reader needs.
+
+## What each kind adds
+
+| Kind | The question | The page also shows |
+|---|---|---|
+| `bug` | why does this go wrong? | `together` as "Steps 2, 3 and 6 together cause it" · `follow` · every `guard` with its `misses`, as "Why the existing checks do not catch it" |
+| `how` | how does this work? | `together` when a few steps carry the answer · "How to watch it live", from each part's `watch` and each step's `stop` |
+| `change` | what path does this change sit on? | "What the change touches": every step with `changed` lines, and its `before` |
+
+Every kind may use `follow`, `watch` and `stop`. The table says what a reader of that kind expects to find.
+
+## The tools
+
+```
+node tools/trace-build.mjs docs/traces/<id>.trace.json     # check, hash, write <id>.md and README.md
+node tools/trace-build.mjs docs/traces                     # every trace in the folder
+node tools/trace-build.mjs docs/traces --check             # write nothing; fail if a file would change
+node tools/trace-check.mjs                                 # which steps no longer match the code
+```
+
+Run them from the repository root, or pass `--repo <root>`.
+
+`trace-build.mjs` refuses a trace, and writes nothing for it, when:
+
+- a path does not exist, or a line is past the end of its file;
+- a card is longer than 12 lines, or the trace has more than 20 steps;
+- a step has neither `where` nor `outside`, or both;
+- `next`, `together`, `check` or `stopped` names a step that does not exist;
+- a `stop` marked `"hit"` or a `data` sits on a step whose `seen` is `read`;
+- a note or a `stop` names a line outside the step's `where`, or a `stop` names a blank line;
+- a `bug` trace has no `together`, or a `change` trace has no `changed` lines.
+
+It warns, and still builds, about a step with no notes, a guard with no `misses`, a trace with no `cause`, a part of
+more than seven steps, and a field name it does not know.
+
+**The hash.** On the first build each step gets a hash of the lines it points at. From then on a build fails when
+those lines differ from the hash: the code moved under the trace. Read the lines again, correct the step's `where`
+and notes, then build with `--rehash`, which takes today's lines for every step of the trace. `trace-check.mjs`
+makes the same comparison for every trace in the folder and only lists what it finds.
+
+**The data file's layout** is fixed by the tool: it rewrites the file on every build, one field per line. Write the
+JSON in any layout.

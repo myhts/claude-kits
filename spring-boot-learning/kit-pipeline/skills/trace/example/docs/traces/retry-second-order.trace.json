@@ -1,0 +1,184 @@
+{
+  "id": "retry-second-order",
+  "question": "Why does a retry create a second order?",
+  "kind": "bug",
+  "commit": "3f2a9c1",
+  "answer": "A retry carries the same `Idempotency-Key`, but the API makes a new order id for every request. Every duplicate check after that compares the order id, so none of them sees the retry.",
+  "path": [
+    "A client sends `POST /orders` with an `Idempotency-Key` header.",
+    "The API checks the customer's rate limit, makes an order id, saves the order as `PENDING` and queues a job.",
+    "The client gets `202` at once, before any money moves.",
+    "A worker takes the job, loads the order and asks the payment partner to charge the card.",
+    "The worker marks the order `PAID` or `FAILED`."
+  ],
+  "lanes": [
+    { "id": "api", "label": "API" },
+    { "id": "data", "label": "Database" },
+    { "id": "worker", "label": "Queue and worker" },
+    { "id": "outside", "label": "Outside" }
+  ],
+  "parts": [
+    {
+      "id": "p1",
+      "title": "The API accepts the order",
+      "time": "milliseconds",
+      "watch": "Send the same `POST /orders` twice with one `Idempotency-Key`. Each answer carries a different `orderId`."
+    },
+    {
+      "id": "p2",
+      "title": "The worker charges the card",
+      "time": "seconds",
+      "watch": "`SELECT id, idempotency_key, status FROM orders`: two rows share one key, and both end as `PAID`."
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "part": "p1",
+      "lane": "api",
+      "what": "The request arrives at `create`, and the customer's rate limit is checked first",
+      "where": ["src/orders/OrderController.ts", 10, 14],
+      "notes": {
+        "11": "The customer comes from a header. The limit is counted per customer",
+        "12": "Asks the limiter in `rateLimit.ts`: one counter per customer and minute",
+        "13": "Over the limit, the request ends here with `429`. Nothing is saved"
+      },
+      "passes": "`customerId`",
+      "hash": "5443e2801cd5"
+    },
+    {
+      "n": 2,
+      "part": "p1",
+      "lane": "api",
+      "what": "A new order id is made for every request. A retry gets a different one",
+      "where": ["src/orders/OrderController.ts", 16, 17],
+      "notes": {
+        "16": "The client's key marks this purchase attempt. A retry sends the same key again",
+        "17": "Makes a fresh id. Nothing ties it to the key, so the retry's id is new too"
+      },
+      "passes": "`key`, `orderId`",
+      "mark": "cause",
+      "stop": [17, "compare `key` and `orderId` on the first request and on the retry"],
+      "hash": "a4599ab9afeb"
+    },
+    {
+      "n": 3,
+      "part": "p1",
+      "lane": "data",
+      "what": "The order is saved as `PENDING`. The duplicate check is `ON CONFLICT (id)`: it compares the order id, never the key",
+      "title": "The order is saved, and the duplicate check compares the id",
+      "where": ["src/orders/orderStore.ts", 14, 21],
+      "notes": {
+        "16": "The key is written to its own column. Nothing reads that column again",
+        "18": "The duplicate check: when a row with this id exists, the insert does nothing",
+        "19": "`o.id` is the id made in step 2, new for this request"
+      },
+      "passes": "a new row, `PENDING`",
+      "mark": "guard",
+      "misses": "The id was made one step earlier and is new for every request, so the insert never conflicts. The key goes into its column and nothing compares it.",
+      "hash": "e1b466f54a4f"
+    },
+    {
+      "n": 4,
+      "part": "p1",
+      "lane": "api",
+      "what": "A `charge-card` job is queued with only the order id, and the client gets `202`",
+      "where": ["src/orders/OrderController.ts", 21, 23],
+      "notes": {
+        "21": "The job carries the order id and nothing else. The key does not travel to the worker",
+        "23": "`202`: accepted, not yet charged. The client polls the `Location` for the result"
+      },
+      "passes": "job `charge-card { orderId }`",
+      "hash": "64ac7771aa77"
+    },
+    {
+      "n": 5,
+      "part": "p2",
+      "lane": "worker",
+      "what": "A worker takes the job and loads the order. It stops unless the order is still `PENDING`",
+      "where": ["src/orders/chargeWorker.ts", 7, 9],
+      "notes": {
+        "7": "The queue hands over one job. It may hand over the same job twice",
+        "8": "Loads the order by the id in the job",
+        "9": "An order that is already `PAID` or `FAILED` is skipped"
+      },
+      "passes": "`order`",
+      "mark": "guard",
+      "misses": "It stops one job from charging the same order twice. The retry made a second order, and that order is `PENDING` in its own right.",
+      "hash": "ff1b834d5e9b"
+    },
+    {
+      "n": 6,
+      "part": "p2",
+      "lane": "worker",
+      "what": "The partner is asked to charge, with the order id as the idempotency key",
+      "where": ["src/orders/chargeWorker.ts", 11, 12],
+      "notes": {
+        "11": "The amount comes from the book's price and the quantity",
+        "12": "The partner gets `order.id` as its key. The client's own key is not in reach here"
+      },
+      "passes": "`Idempotency-Key: <order id>` and the amount",
+      "mark": "cause",
+      "hash": "371e44ddb53c"
+    },
+    {
+      "n": 7,
+      "part": "p2",
+      "lane": "outside",
+      "what": "The partner sees a key it has not seen before and charges the card",
+      "outside": {
+        "name": "the payment partner's API",
+        "what": "It charges once for each `Idempotency-Key` it has not seen. Two order ids are two keys.",
+        "near": ["src/orders/paymentsClient.ts", 9]
+      },
+      "passes": "`ok`: charged or refused",
+      "hash": "b25e1a1a4ccf"
+    },
+    {
+      "n": 8,
+      "part": "p2",
+      "lane": "worker",
+      "what": "The order is marked `PAID` or `FAILED`",
+      "where": ["src/orders/chargeWorker.ts", 14],
+      "notes": {
+        "14": "From here step 5 skips this order. The other order of the same purchase is not touched"
+      },
+      "hash": "8b268605bef6"
+    }
+  ],
+  "together": {
+    "steps": [2, 3, 6],
+    "why": "Step 2 gives the retry a new id, step 3 only compares ids, and step 6 hands the partner that new id as its key. After step 2 nothing compares the client's key again."
+  },
+  "follow": {
+    "title": "One key, followed",
+    "note": "Worked out by hand from the code. Nothing was run.",
+    "columns": [
+      "Request",
+      "`Idempotency-Key`",
+      "Order id (step 2)",
+      "Conflict on the id? (step 3)",
+      "Partner's key (step 6)",
+      "Result"
+    ],
+    "rows": [
+      ["The first", "`k-1`", "`o-aaa`", "no", "`o-aaa`", "the card is charged"],
+      ["The retry", "`k-1`", "`o-bbb`", "no", "`o-bbb`", "the card is charged again"]
+    ]
+  },
+  "check": [
+    ["Which line decides that a retry is a new order?", [2]],
+    ["The orders table refuses a second row with the same id. Why does that not stop the second order?", [3]],
+    [
+      "The worker skips an order that is not `PENDING`. Which duplicates does that stop, and which does it miss?",
+      [5]
+    ],
+    ["The payment partner removes duplicates too. Why does it charge twice here?", [6, 7]]
+  ],
+  "say": [
+    "A retry carries the same idempotency key, but the API makes a new order id for every request, and every duplicate check after that compares ids.",
+    "So the key is stored and never compared, and the partner is given the new id as its own key, which makes the second charge look like a new purchase.",
+    "I would make the key the unique thing: a unique index on it, and the first order returned when it is seen again."
+  ],
+  "leftOut": "Checking the request body, looking up the price and the client's polling of `/orders/{id}`. None of them reads the key or the id."
+}
