@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
 
 export const MAX_STEPS = 20, MAX_CARD_LINES = 12;
-const KINDS = ["bug", "how", "change"], MARKS = ["cause", "guard"], SEEN = ["read", "run"];
+const KINDS = ["bug", "how", "change"], MARKS = ["cause", "key", "guard"], SEEN = ["read", "run"];
 const FIELDS = {
   trace: ["id", "question", "kind", "commit", "answer", "path", "lanes", "parts", "steps", "together", "follow", "check", "say", "leftOut", "stopped", "change"],
   step: ["n", "part", "lane", "what", "title", "where", "outside", "notes", "passes", "next", "mark", "misses", "seen", "stop", "data", "changed", "before", "hash"],
@@ -51,7 +51,7 @@ export function validate(t, { name, read }) {
   if (!KINDS.includes(t.kind)) err("kind", `one of ${KINDS.join(", ")}`);
   if (!str(t.commit) || !/^([0-9a-f]{7,40}|uncommitted)$/.test(t.commit)) err("commit", "the commit the code was read at (7 to 40 hex digits), or \"uncommitted\"");
   if (!str(t.answer)) err("answer", "missing");
-  else if (t.answer.length > 400) warn("answer", "longer than three short sentences");
+  else if (t.answer.length > 400) warn("answer", `${t.answer.length} characters; three short sentences fit in 400`);
   if (!Array.isArray(t.path) || t.path.length < 3 || t.path.length > 7 || !t.path.every(str)) err("path", "the whole route in 3 to 7 sentences (five is the aim), one string each");
 
   const ids = (list, w, kind) => {
@@ -90,6 +90,7 @@ export function validate(t, { name, read }) {
     unknown(w, s, "step");
     if (s.n !== n) err(w, `steps are numbered 1, 2, 3 in order; "n" is ${JSON.stringify(s.n)} here`);
     if (!str(s.what)) err(w, "no `what`: one plain sentence on what happens");
+    else if (!str(s.title) && firstSentence(s.what).length > 80) warn(w, `the card's heading would be ${firstSentence(s.what).length} characters; give the step a short \`title\``);
     if (!lanes.has(s.lane)) err(w, s.lane === undefined ? "no lane" : `unknown lane ${JSON.stringify(s.lane)}`);
     if (!parts.has(s.part)) err(w, s.part === undefined ? "no part" : `unknown part ${JSON.stringify(s.part)}`);
     else if (partOrder.at(-1) !== s.part) {
@@ -155,7 +156,9 @@ export function validate(t, { name, read }) {
     if (!count) warn(`part ${p.id}`, "no steps");
     if (count > 7) warn(`part ${p.id}`, `${count} steps; split a part that passes 7`);
   }
-  if (steps.length && !steps.some(s => s.mark === "cause")) warn("steps", "none is marked cause: which steps answer the question?");
+  const marked = steps.some(s => s.mark === "cause" || s.mark === "key");
+  if (t.kind === "bug" && !marked) warn("steps", "none is marked cause: which steps make it go wrong?");
+  if (t.kind !== "bug" && marked && t.together === undefined) warn("together", "some steps are marked: say in `together` why those are the ones to remember");
 
   const stepList = (w, list) => {
     if (!Array.isArray(list) || !list.length) { err(w, "a list of step numbers"); return; }
@@ -181,6 +184,7 @@ export function validate(t, { name, read }) {
     }
   }
   if (t.say !== undefined && (!Array.isArray(t.say) || !t.say.length || !t.say.every(str))) err("say", "two or three sentences, one string each");
+  else if (t.say && (t.say.length > 3 || t.say.join(" ").length > 500)) warn("say", "longer than three sentences a person can say aloud (500 characters)");
   if (t.leftOut !== undefined && !str(t.leftOut)) err("leftOut", "one line on what the trace leaves out");
   if (t.stopped !== undefined) {
     if (!obj(t.stopped) || !str(t.stopped.why)) err("stopped", "needs after (a step number) and why the next hop could not be found");
@@ -231,15 +235,17 @@ export function render(t, { spans, repo, mdDir, source }) {
     return `[${basename(path)}:${first}${last > first ? `-${last}` : ""}](${encodeURI(rel)}#L${first}${last > first ? `-L${last}` : ""})`;
   };
   const steps = t.steps, laneLabel = Object.fromEntries(t.lanes.map(l => [l.id, l.label]));
-  const emphasised = new Set([...steps.filter(s => s.mark === "cause").map(s => s.n), ...(t.together?.steps ?? [])]);
-  const nextOf = s => (s.next ?? (s.n < steps.length ? [s.n + 1] : [])).map(x => Array.isArray(x) ? x : [x]);
+  const emphasised = new Set([...steps.filter(s => s.mark === "cause" || s.mark === "key").map(s => s.n), ...(t.together?.steps ?? [])]);
+  const lostAfter = t.stopped?.after;
+  const nextOf = s => (s.next ?? (s.n < steps.length && s.n !== lostAfter ? [s.n + 1] : [])).map(x => Array.isArray(x) ? x : [x]);
+  const seenText = s => s.seen === "run" ? "confirmed on a running system" : s.outside ? "outside code, not read" : "read from code";
   const sections = [];   // [title, lines]: the "Jump to" line is made from the titles
   const section = (title, lines) => sections.push([title, lines]);
 
   section(`The path in ${WORDS[t.path.length]} sentences`, t.path.map((p, i) => `${i + 1}. ${p}`));
 
   // The trace: one table per part.
-  const tables = [`Steps in **bold** answer the question. A step's number opens its card.`];
+  const tables = [`${emphasised.size ? `Steps in **bold** ${t.kind === "bug" ? "answer the question" : "are the ones to remember"}. ` : ""}A step's number opens its card.`];
   t.parts.forEach((p, i) => {
     const mine = steps.filter(s => s.part === p.id);
     if (!mine.length) return;
@@ -251,8 +257,8 @@ export function render(t, { spans, repo, mdDir, source }) {
       tables.push(`| ${stepLink(s.n)} | ${cell(what)} | ${cell(where)} |`);
     }
     if (p.note) tables.push("", p.note);
+    if (mine.some(s => s.n === lostAfter)) tables.push("", `**Not followed past step ${stepLink(lostAfter)}:** ${t.stopped.why}`);
   });
-  if (t.stopped) tables.push("", `**Not followed past step ${stepLink(t.stopped.after)}:** ${t.stopped.why}`);
   if (t.leftOut) tables.push("", `**Left out:** ${t.leftOut}`);
   section("The trace", tables);
 
@@ -268,10 +274,11 @@ export function render(t, { spans, repo, mdDir, source }) {
     `${t.change.what}. Changed lines carry a \`+\` in the cards.`, "",
     ...steps.filter(s => s.changed).map(s => `- **Step ${stepLink(s.n)}**, ${s.changed.length > 1 ? "lines" : "line"} ${andList(s.changed.map(String))}.${s.before ? ` Before: ${s.before}` : ""}`)]);
   if (t.parts.some(p => p.watch)) section("How to watch it live", [
+    ...(steps.some(s => s.seen === "run") ? [] : ["Written from the code. None of this was run.", ""]),
     "| Part | Watch | Where to stop |", "|---|---|---|",
     ...t.parts.map((p, i) => [p, i]).filter(([p]) => p.watch || steps.some(s => s.part === p.id && s.stop)).map(([p, i]) => {
-      const stops = steps.filter(s => s.part === p.id && s.stop).map(s => `step ${stepLink(s.n)}: ${link(spans.get(s.n).path, s.stop[0])}, ${s.stop[1]}`);
-      return `| ${i + 1}. ${cell(p.title)} | ${cell(p.watch ?? "")} | ${cell(stops.join("; "))} |`;
+      const stops = steps.filter(s => s.part === p.id && s.stop).map(s => `Step ${stepLink(s.n)}, ${link(spans.get(s.n).path, s.stop[0])}: ${s.stop[1]}`);
+      return `| ${i + 1}. ${cell(p.title)} | ${cell(p.watch ?? "")} | ${cell(stops.join("<br>"))} |`;
     })]);
 
   // The cards: the real lines of each step, with a note per line.
@@ -281,7 +288,7 @@ export function render(t, { spans, repo, mdDir, source }) {
     if (!mine.length) return;
     cards.push("", `### Cards for part ${i + 1}: ${p.title}`);
     for (const s of mine) {
-      const span = spans.get(s.n), seen = (s.seen ?? "read") === "run" ? "confirmed on a running system" : "read from code";
+      const span = spans.get(s.n), seen = seenText(s);
       cards.push("", `<a id="step-${s.n}"></a>`, `#### ${s.n} · ${s.title ?? firstSentence(s.what)} · ${laneLabel[s.lane]}`);
       if (s.outside) {
         cards.push(`*Outside this repository: ${s.outside.name}.* Our nearest line: ${link(span.path, span.first)} · ${seen}`);
@@ -295,7 +302,8 @@ export function render(t, { spans, repo, mdDir, source }) {
       const foot = [];
       const to = nextOf(s).map(([n, when]) => `step ${stepLink(n)}${when ? ` (${when})` : ""}`).join(", or ");
       if (s.passes) foot.push(`**Hands on:** ${s.passes}${to ? ` → ${to}` : ""}`);
-      else if (to) foot.push(`**Next:** ${to}`);
+      else if (to && s.next) foot.push(`**Next:** ${to}`);
+      if (s.n === lostAfter) foot.push(`**The path is lost here:** ${t.stopped.why}`);
       if (s.stop) foot.push(`**Stop here:** line ${s.stop[0]}, ${s.stop[1]}${s.stop[2] === "hit" ? " (seen to stop on a run)" : ""}`);
       if (foot.length) cards.push("", foot.join(" · "));
     }
@@ -306,10 +314,11 @@ export function render(t, { spans, repo, mdDir, source }) {
     ? `${i + 1}. ${c[0]} *(${c[1].length > 1 ? "steps" : "step"} ${andList(c[1].map(stepLink))})*` : `${i + 1}. ${c}`));
   if (t.say) section("Say it in an interview", [t.say.join(" ")]);
 
-  const run = steps.filter(s => s.seen === "run").length, count = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`;
-  const how = run === 0 ? `${count}, all read from code; none was confirmed on a running system`
-    : run === steps.length ? `${count}, all confirmed on a running system`
-    : `${count}: ${steps.length - run} read from code, ${run} confirmed on a running system`;
+  const count = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`, tally = text => steps.filter(s => seenText(s) === text).length;
+  const run = tally("confirmed on a running system"), read = tally("read from code"), out = tally("outside code, not read");
+  const how = (read === steps.length ? `${count}, all read from code` : run === steps.length ? `${count}, all confirmed on a running system`
+    : `${count}: ${andList([read && `${read} read from code`, out && `${out} outside the repository (not read)`, run && `${run} confirmed on a running system`].filter(Boolean))}`)
+    + (run ? "" : ". None was confirmed on a running system") + (t.stopped ? `. The path is lost after step ${stepLink(lostAfter)}` : "");
   return [
     `<!-- Generated by trace-build.mjs from ${source}. Change the data and rebuild; edits here are overwritten. -->`, "",
     `# ${t.question}`, "", `**Answer.** ${t.answer}`, "",
@@ -341,6 +350,6 @@ export function renderIndex(traces) {
     "Each page follows one request through the code to answer one question: the steps in order, the exact lines, and what",
     "each line does. `/pipeline:trace` writes the `.trace.json` beside each page; `trace-build.mjs` writes the page from it.", "",
     "| Trace | Kind | Answer | Steps | Read at |", "|---|---|---|---|---|",
-    ...traces.map(t => `| [${cell(t.question)}](${t.id}.md) | ${t.kind} | ${cell(t.answer)} | ${t.steps.length} | ${t.commit === "uncommitted" ? "uncommitted" : `\`${t.commit}\``} |`), "",
+    ...traces.map(t => `| [${cell(t.question)}](${t.id}.md) | ${t.kind} | ${cell(/[.!?]$/.test(firstSentence(String(t.answer))) ? firstSentence(String(t.answer)) : `${firstSentence(String(t.answer))}.`)} | ${t.steps.length} | ${t.commit === "uncommitted" ? "uncommitted" : `\`${t.commit}\``} |`), "",
   ].join("\n");
 }

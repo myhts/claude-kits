@@ -111,7 +111,8 @@ skills match mattpocock/skills at the pinned commit byte for byte; the merge gua
 marketplace validates and every plugin installs and loads in a throwaway home; `/next` names the expected step for
 26 repo states and `protect-main.sh` sends the right ruleset in 6 cases, both with `gh` stubbed; `usage.sh`
 adds up a made-up session in 3 cases, counting a reply stored twice once; and `protected-paths.sh` turns 11 entries
-into the right rules, refuses 12, only adds, and suggests from file names without opening a file.
+into the right rules, refuses 12, only adds, and suggests from file names without opening a file; and the trace
+tools rebuild the example to the committed page, refuse 17 broken traces, and name the one step whose line was edited.
 
 `kit-check/verify-protected-paths.sh` tries those rules against a live Claude, on your own login: a throwaway project
 of invented secrets, read through the file tools, `cat`, an agent, `grep -r` and a script, first with the rules

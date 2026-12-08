@@ -171,7 +171,7 @@ expect() {   # expect <plugin> <pattern...>: each pattern must appear in `claude
 (cd "$sandbox/proj" && HOME="$sandbox/home" claude plugin marketplace add "$root" --scope project >/dev/null \
   && for p in pipeline spring e2e spring-ai spring-web; do HOME="$sandbox/home" claude plugin install "$p@kits" --scope project >/dev/null || exit 1; done) \
   || fail "a plugin did not install"
-expect pipeline 'Skills \(2[6-9]|[3-9][0-9]\)' 'Agents \(7\)' 'Hooks \(1\)' 'implement' 'next' 'event-storming' 'tdd' 'project-explorer'
+expect pipeline 'Skills \(29|[3-9][0-9]\)' 'Agents \(7\)' 'Hooks \(1\)' 'implement' 'next' 'event-storming' 'tdd' 'project-explorer' 'trace'
 expect spring 'Skills \(8\)' 'spring-boot' 'build-templates'
 expect e2e 'Agents \(1\)' 'e2e-tester' 'playwright'
 expect spring-ai 'llm-engineering'
@@ -541,10 +541,14 @@ accept '.kind = "change" | .change = {what: "PR 31: one order for one key"} | .s
   '+ 17  const orderId = newOrderId();'
 grep -qF -- '- **Step [2](#step-2)**, line 17. Before: The id was random.' "$M" || fail "the change section is missing its step: $(grep -A3 'What the change touches' "$M")"
 accept '.steps[1].seen = "run" | .steps[1].stop += ["hit"] | .steps[1].data = "key=k-1 orderId=o-aaa"' \
-  '8 steps: 7 read from code, 1 confirmed on a running system.'
+  '8 steps: 6 read from code, 1 outside the repository (not read) and 1 confirmed on a running system.'
 grep -qF 'seen to stop on a run' "$M" || fail "a breakpoint that was hit is not shown as hit"
 accept '.steps[3].next = [[5, "the job is queued"], [8, "the queue is down"]]' \
   '→ step [5](#step-5) (the job is queued), or step [8](#step-8) (the queue is down)'
+accept '.stopped = {after: 4, why: "no worker in this repository takes the job"}' \
+  '**The path is lost here:** no worker in this repository takes the job'
+grep -qF 'The path is lost after step [4](#step-4).' "$M" || fail "a trace that lost the path does not say so at the top"
+if grep -qF '→ step [5](#step-5)' "$M"; then fail "the step the path was lost after still points at the next step"; fi
 
 # The code moves under the trace: one line of step 2 changes.
 cp "$tw/base.json" "$T" && build >/dev/null || fail "the copy of the example did not build"
@@ -564,6 +568,6 @@ node "$TC" --repo "$tw/p" >/dev/null || fail "trace-check still reports a step a
 echo "# Our own notes" > "$tw/p/docs/traces/README.md"
 out=$(build) || fail "trace-build failed beside a hand-written README: $out"
 [ "$(cat "$tw/p/docs/traces/README.md")" = "# Our own notes" ] || fail "trace-build overwrote a hand-written README.md"
-echo "   the example rebuilds to the committed files, $refused broken traces refused, 4 variants built, a changed line is reported and nothing is rewritten"
+echo "   the example rebuilds to the committed files, $refused broken traces refused, 5 variants built, a changed line is reported and nothing is rewritten"
 
 echo "OK: pipeline plugin verified"

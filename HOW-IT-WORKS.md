@@ -9,7 +9,7 @@ around the flow (the stack pack, the add-ons, the agents and the learning kit) a
 [A command versus just typing](#a-command-versus-just-typing) · [Set up](#set-up-once-pipelinesetup-project) ·
 [Plan](#plan-grill-with-docs-to-spec-to-tickets) · [Build](#build-pipelineimplement-42) ·
 [Check and ship](#check-and-ship-human-review-merge-github-actions-deploy) ·
-[Any time](#any-time-next-project-explorer-retro) · [What stops each problem](#each-agent-problem-and-what-stops-it) ·
+[Any time](#any-time-next-project-explorer-trace-retro) · [What stops each problem](#each-agent-problem-and-what-stops-it) ·
 [Where the ideas came from](#where-the-ideas-came-from) · [Cheat sheet](#cheat-sheet)
 
 ## The problem these commands solve
@@ -298,10 +298,10 @@ You also decide each question the reviewers left open: fix it now, make a follow
 **More detail:** [6 Your review](PIPELINE.md#6-your-review), [7 You merge](PIPELINE.md#7-you-merge), [8 GitHub
 Actions](PIPELINE.md#8-github-actions) and [9 Kubernetes](PIPELINE.md#9-kubernetes).
 
-## Any time: `/next`, `/project-explorer`, `/retro`
+## Any time: `/next`, `/project-explorer`, `/trace`, `/retro`
 
-These three are not steps in the line. You use them when you are lost, when the code is new to you, and when the same
-mistake keeps coming back.
+These four are not steps in the line. You use them when you are lost, when the code is new to you, when one request
+is the question, and when the same mistake keeps coming back.
 
 ### `/pipeline:next`
 
@@ -326,6 +326,21 @@ mistake keeps coming back.
 - **How it works.** It stops and asks you which flows to cover. It writes only its own folder and the debugger settings.
   A bug it finds is reported with a way to reproduce it, never fixed on the spot.
 - **In a normal team:** the architecture walkthrough a new joiner gets in week one.
+
+### `/pipeline:trace`
+
+**In one line:** it follows one request through the code and writes down each step, with the exact lines.
+
+- **What it does.** You give it a question, a ticket or a pull request: `/pipeline:trace why does a retry create a
+  second order?` It finds where the request enters, follows it hop by hop, and writes a page in `docs/traces/`: the
+  answer, the path in five sentences, a table of steps, and a card per step with the real lines and a note on each.
+- **Why it exists.** A map shows the whole system. A bug, a review or an interview question is about one path
+  through it, and you can only judge a fix once you have read that path yourself.
+- **How it works.** Claude writes data, and a script writes the page from it. The script opens every file the data
+  names and refuses a wrong line number, so a link on the page always opens the line it claims. Each step says
+  whether it was read in the code or seen on a running system. When the code changes later, a second script names
+  the steps that are out of date. It changes no code and opens no ticket.
+- **In a normal team:** the colleague who sits with you and walks one request through the code.
 
 ### `/pipeline:retro`
 
@@ -394,7 +409,7 @@ script checks they still match.
 | The test-first rules and the pull request layout used by `/implement` | Matt Pocock, unchanged |
 | The merge guard | Adapted from his `git-guardrails-claude-code` |
 | `/setup-project` | Ours, using his tracker and glossary templates |
-| `/implement`, `/human-review`, `/deploy`, `/next`, `/project-explorer` | Ours |
+| `/implement`, `/human-review`, `/deploy`, `/next`, `/project-explorer`, `/trace` | Ours |
 | The builder and the reviewer agents | Ours |
 
 **What we added on top.** His skills get the plan right and the tests honest. Ours add the checks around the agent: two
@@ -409,6 +424,7 @@ If you remember one thing: type `/pipeline:next` and it names the command for wh
 | --- | --- | --- |
 | Once per repo | `/pipeline:setup-project` | The project's facts on file, PR checks, then a protected `main` |
 | The code is new to you | `/pipeline:project-explorer` | A page that walks each flow with real data |
+| One request is the question | `/pipeline:trace <question>` | A page that follows that request line by line |
 | You have an idea | `/pipeline:grill-with-docs <idea>` | Agreed words in `GLOSSARY.md`, big decisions recorded |
 | The idea is agreed | `/pipeline:to-spec` | One spec issue on GitHub |
 | The spec exists | `/pipeline:to-tickets` | Small tickets, in the order they can be built |

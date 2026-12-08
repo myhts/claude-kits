@@ -4,7 +4,7 @@
 
 **Answer.** A retry carries the same `Idempotency-Key`, but the API makes a new order id for every request. Every duplicate check after that compares the order id, so none of them sees the retry.
 
-Read at commit `3f2a9c1`. 8 steps, all read from code; none was confirmed on a running system.
+Read at commit `3f2a9c1`. 8 steps: 7 read from code and 1 outside the repository (not read). None was confirmed on a running system.
 
 **Jump to:** [The path in five sentences](#the-path-in-five-sentences) · [The trace](#the-trace) · [Steps 2, 3 and 6 together cause it](#steps-2-3-and-6-together-cause-it) · [One key, followed](#one-key-followed) · [Why the existing checks do not catch it](#why-the-existing-checks-do-not-catch-it) · [How to watch it live](#how-to-watch-it-live) · [The cards](#the-cards) · [Check yourself](#check-yourself) · [Say it in an interview](#say-it-in-an-interview)
 
@@ -60,9 +60,11 @@ Worked out by hand from the code. Nothing was run.
 
 ## How to watch it live
 
+Written from the code. None of this was run.
+
 | Part | Watch | Where to stop |
 |---|---|---|
-| 1. The API accepts the order | Send the same `POST /orders` twice with one `Idempotency-Key`. Each answer carries a different `orderId`. | step [2](#step-2): [OrderController.ts:17](../../src/orders/OrderController.ts#L17), compare `key` and `orderId` on the first request and on the retry |
+| 1. The API accepts the order | Send the same `POST /orders` twice with one `Idempotency-Key`. Each answer carries a different `orderId`. | Step [2](#step-2), [OrderController.ts:17](../../src/orders/OrderController.ts#L17): compare `key` and `orderId` on the first request and on the retry |
 | 2. The worker charges the card | `SELECT id, idempotency_key, status FROM orders`: two rows share one key, and both end as `PAID`. |  |
 
 ## The cards
@@ -185,7 +187,7 @@ One card per step. The numbers beside the code are the file's own line numbers.
 
 <a id="step-7"></a>
 #### 7 · The partner sees a key it has not seen before and charges the card · Outside
-*Outside this repository: the payment partner's API.* Our nearest line: [paymentsClient.ts:9](../../src/orders/paymentsClient.ts#L9) · read from code
+*Outside this repository: the payment partner's API.* Our nearest line: [paymentsClient.ts:9](../../src/orders/paymentsClient.ts#L9) · outside code, not read
 
 It charges once for each `Idempotency-Key` it has not seen. Two order ids are two keys.
 

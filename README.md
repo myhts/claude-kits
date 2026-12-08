@@ -28,7 +28,8 @@ claude plugin install pipeline@kits --scope project
 **Bringing in a codebase that already exists?** Start `claude` and run `/pipeline:project-explorer` before step 2. It
 maps how the code works and walks each important request through it under the debugger, with real data. It explains
 and doesn't build: it writes its own folder and debugger configs, and asks before touching anything else. See
-[An existing project](PIPELINE.md#an-existing-project).
+[An existing project](PIPELINE.md#an-existing-project). For a single question, `/pipeline:trace why does a retry create a
+second order?` follows that one request through the code and writes the path down, with the exact lines.
 
 **2. Set the repo up once.** Start `claude`, then:
 

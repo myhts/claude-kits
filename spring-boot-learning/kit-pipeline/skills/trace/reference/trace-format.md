@@ -33,17 +33,17 @@ Text fields take a little Markdown: `` `code` `` and `**bold**`. Write each one 
 | `question` | the one question this trace answers. It is the page's title |
 | `kind` | `bug`, `how` or `change`. It picks the extra sections ([below](#what-each-kind-adds)) |
 | `commit` | the commit the code was read at: `git rev-parse --short HEAD`, or `uncommitted` outside git |
-| `answer` | the answer, in at most three sentences |
+| `answer` | the answer, in at most three short sentences. The tool warns past 400 characters |
 | `path` | the whole route in five sentences, with no file names. Three to seven are accepted |
 | `lanes` | who can act: browser, API, queue, worker, database, outside. Each step names one |
-| `parts` | the stretches of the route, in order, named by who is acting. `time` is the scale it runs on (milliseconds, seconds); `note` is a sentence shown under the part's table; `watch` is how to see the part on a running system: a request to send, a log line, a query |
+| `parts` | the stretches of the route, in order, named by who is acting. `time` is the scale it runs on (milliseconds, seconds), left out when the code does not show it; `note` is a sentence shown under the part's table; `watch` tells the reader how to see the part on a running system: a request to send, a log line, a query, a test to run, taken from the project's own commands. The page says so when none of it was run |
 | `steps` | [the steps](#a-step), at most 20 |
 | `together` | the steps that answer the question between them, and one or two sentences on how they combine. A `bug` trace must have it |
 | `follow` | one value followed through, as a table: one row per request or per moment, one column per place the value shows up. `note` says where the values came from when nothing was run |
 | `check` | three to five questions the page answers. A question can name the steps that answer it: `[question, [steps]]` |
-| `say` | two or three sentences that say the answer aloud. Written in `learn` and `build-with-me` projects, and when the human asks for it |
+| `say` | two or three sentences, one string each, short enough to say aloud. Written in `learn` and `build-with-me` projects, and when the human asks for it. The tool warns past three, or 500 characters |
 | `leftOut` | one line on what the trace leaves out because it does not bear on the question |
-| `stopped` | `{ "after": 9, "why": "the handler is chosen at run time" }`: the trace could not find the next hop |
+| `stopped` | `{ "after": 9, "why": "…" }`: the next hop after step 9 could not be found. `why` says what is missing and what you searched for: "the handler is chosen at run time", or "nothing in this repository serves `/api/orders`: no route or controller matches it". Steps may follow it when the request can be picked up again further on, such as the reply arriving back in the browser. The page says at the top, under that part's table and on the step's card that the path is lost there |
 | `change` | `{ "what": "PR 31: return the first order for a key seen before" }`. A `change` trace must have it |
 
 ## A step
@@ -64,19 +64,19 @@ Text fields take a little Markdown: `` `code` `` and `**bold**`. Write each one 
 | `n` | 1, 2, 3 in order. The rest of the page refers to a step by this number |
 | `part`, `lane` | ids from `parts` and `lanes`. A part's steps stay together |
 | `what` | what happens, in one plain sentence; a second may add what matters about it. It is the step's row in the table |
-| `title` | optional: a shorter heading for the card. Without it the card uses the first sentence of `what` |
+| `title` | a shorter heading for the card. Without it the card uses the first sentence of `what`; the tool warns when that is over 80 characters |
 | `where` | `[path, first line, last line]`, the path relative to the repository root. At most 12 lines. **The code is never stored**: the tool reads those lines from the file |
-| `outside` | in place of `where`, for a step in a library, a framework or another service: `{ "name": "the payment partner's API", "what": "what it does that matters here", "near": [path, line] }`. `near` is the nearest line of ours that depends on it |
+| `outside` | in place of `where`, for a step in a library, a framework or another service: `{ "name": "the payment partner's API", "what": "what it does that matters here", "near": [path, line] }`. `near` is the nearest line of ours that depends on it. Say what its documentation says it does, and only as much as our code relies on. The page shows the step as "outside code, not read" until a run confirms it |
 | `notes` | line number → what that line does **for this request**. Every line that acts on the request gets one; a bracket or a blank line gets none |
-| `passes` | what this step hands to the next: the values, the message, the row |
+| `passes` | what this step hands to the next: the values, the message, the row. The card shows an arrow to the next step only when there is a `passes` or a `next`. The path is one line: when two things follow from a step, put them in order and name both here |
 | `next` | where the request goes from here, when it is not simply the following step: `[5]`, or `[[5, "the card is accepted"], [9, "it is refused"]]` for a branch. `[]` ends the path |
-| `mark` | `cause`: this step answers the question. `guard`: a check on the path that should catch the problem. Absent on the other steps |
+| `mark` | `cause`: in a `bug` trace, a step that makes it go wrong. `key`: in a `how` or `change` trace, one of the few steps to remember, with `together` saying why those. `guard`: a check on the path that should catch the problem. Absent on the other steps. Marked steps are bold in the table |
 | `misses` | on a `guard`: why this check does not catch it |
 | `seen` | `read`: followed in the code. `run`: observed on a running system. Absent means `read` |
 | `stop` | `[line, what to inspect]`: where a breakpoint shows this step. Add `"hit"` as a third entry only after a breakpoint there was seen to stop, on a step whose `seen` is `run` |
 | `data` | only with `seen: run`: what was captured at this step, scrubbed |
 | `changed`, `before` | in a `change` trace: the lines of this step the change touches, and one sentence on what they did before |
-| `hash` | written by `trace-build.mjs`. Leave it alone |
+| `hash` | written by `trace-build.mjs`. Delete it from a step whose `where` you change yourself; otherwise leave it alone |
 
 A note says what the line is for, in this request. "Declares a constant" is what the syntax says. "The client's key
 marks this purchase attempt" is what the reader needs.
@@ -86,7 +86,7 @@ marks this purchase attempt" is what the reader needs.
 | Kind | The question | The page also shows |
 |---|---|---|
 | `bug` | why does this go wrong? | `together` as "Steps 2, 3 and 6 together cause it" · `follow` · every `guard` with its `misses`, as "Why the existing checks do not catch it" |
-| `how` | how does this work? | `together` when a few steps carry the answer · "How to watch it live", from each part's `watch` and each step's `stop` |
+| `how` | how does this work? | `together` when a few steps, marked `key`, carry the answer · "How to watch it live", from each part's `watch` and each step's `stop` |
 | `change` | what path does this change sit on? | "What the change touches": every step with `changed` lines, and its `before` |
 
 Every kind may use `follow`, `watch` and `stop`. The table says what a reader of that kind expects to find.
@@ -112,8 +112,9 @@ Run them from the repository root, or pass `--repo <root>`.
 - a note or a `stop` names a line outside the step's `where`, or a `stop` names a blank line;
 - a `bug` trace has no `together`, or a `change` trace has no `changed` lines.
 
-It warns, and still builds, about a step with no notes, a guard with no `misses`, a trace with no `cause`, a part of
-more than seven steps, and a field name it does not know.
+It warns, and still builds, about a step with no notes, a guard with no `misses`, a `bug` trace with no `cause`,
+`key` steps with no `together`, a part of more than seven steps, an `answer`, a `say` or a card heading that is too
+long, and a field name it does not know.
 
 **The hash.** On the first build each step gets a hash of the lines it points at. From then on a build fails when
 those lines differ from the hash: the code moved under the trace. Read the lines again, correct the step's `where`
