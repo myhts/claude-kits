@@ -10,6 +10,9 @@
 #   7. time and usage: usage.sh adds up a made-up session's replies, counts each once, and starts at the command
 #   8. protected paths: protected-paths.sh turns each entry into the right rule, only adds, refuses entries that
 #      aren't paths in the repository, and suggests from names without opening a file
+#   9. trace tools: trace-build refuses a trace with a wrong line, a card or a trace that is too long, a step number
+#      that doesn't exist and a run that was only read, and rebuilds the example to exactly the committed files;
+#      trace-check names the step whose lines changed and rewrites nothing
 # Nothing is installed or changed; step 1 only downloads public files into a temp folder.
 #   ./verify-pipeline.sh                    run all checks
 #   ./verify-pipeline.sh --update-upstream  rewrite kit-pipeline/upstream/ from the commit pinned in upstream.lock
@@ -484,5 +487,83 @@ done
 if grep -q -E 'node_modules|src/test' <<< "$out"; then fail "protected-paths --suggest listed dependencies or test data: $out"; fi
 [ ! -e "$pp/p/.claude" ] || fail "protected-paths --suggest wrote something"
 echo "   $rules entries to rules, $refused refused, adding twice changes nothing, --suggest lists unreadable files by name"
+
+echo "== 9. trace tools"
+# A trace with one wrong link is worse than none, so trace-build refuses what a reader would trip over, and the
+# committed example is exactly what it writes. When the code moves under a trace, trace-check names the step.
+command -v node >/dev/null || fail "node not found (the trace tools need Node 22 or newer)"
+TR="$(cd "$K" && pwd)/skills/trace"
+TB="$TR/tools/trace-build.mjs" TC="$TR/tools/trace-check.mjs" EX="$TR/example"
+out=$(node "$TB" "$EX/docs/traces" --repo "$EX" --check 2>&1) || fail "the committed example is not what trace-build writes: $out"
+out=$(node "$TC" --repo "$EX" 2>&1) || fail "trace-check on the untouched example: $out"
+grep -q 'every step still matches the code' <<< "$out" || fail "trace-check on the untouched example said: $out"
+
+tw=$(mktemp -d); trap 'chmod -R u+rwx "$pp" 2>/dev/null; rm -rf "$tmp" "$repo" "$sandbox" "$nt" "$pt" "$ut" "$pp" "$tw"' EXIT
+cp -R "$EX" "$tw/p"
+T="$tw/p/docs/traces/retry-second-order.trace.json" M="$tw/p/docs/traces/retry-second-order.md"
+cp "$T" "$tw/base.json"
+build() { node "$TB" "$T" --repo "$tw/p" "$@" 2>&1; }
+
+refused=0
+refuse() {   # refuse <jq edit of the example> <what the error must say>
+  jq "$1" "$tw/base.json" > "$T"
+  if out=$(build); then fail "trace-build accepted: $1"; fi
+  grep -qF -- "$2" <<< "$out" || fail "trace-build refused '$1' without saying '$2': $out"
+  refused=$((refused + 1))
+}
+refuse '.steps[0].where[0] = "src/orders/Gone.ts"'                                'does not exist in the repository'
+refuse '.steps[0].where[0] = "../elsewhere.ts"'                                   'stays inside it'
+refuse '.steps[0].where = ["src/orders/OrderController.ts", 20, 40]'              'past the end of the file (24 lines)'
+refuse '.steps[2].where = ["src/orders/orderStore.ts", 3, 21] | del(.steps[2].notes)' 'a card holds at most 12'
+refuse '.steps as $s | .steps = [range(1; 22) | . as $i | $s[0] | .n = $i]'       '21 steps; a trace holds at most 20'
+refuse 'del(.steps[1].where)'                                                     'needs exactly one of'
+refuse '.steps[1].outside = {name: "a library", near: ["src/orders/rateLimit.ts", 7]}' 'needs exactly one of'
+refuse '.steps[1].next = [12]'                                                    'next names step 12, which does not exist'
+refuse '.together.steps = [2, 9]'                                                 'together: names step 9, which does not exist'
+refuse '.check[0] = ["A question", [30]]'                                         'check: names step 30, which does not exist'
+refuse '.steps[1].stop += ["hit"]'                                                'Only a run can show that'
+refuse '.steps[1].data = "orderId=o-aaa"'                                         'only with seen: run'
+refuse '.steps[1].notes["30"] = "a note on a line of another step"'               'the note on line 30 is outside 16-17'
+refuse '.steps[3].stop = [22, "nothing"]'                                         'stop line 22 is blank'
+refuse 'del(.together)'                                                           'a bug trace names the steps that cause it together'
+refuse '.kind = "change"'                                                         'a change trace needs change.what'
+refuse '.id = "another-name"'                                                     'must match the file name'
+cmp -s "$M" "$EX/docs/traces/retry-second-order.md" || fail "trace-build wrote the reading of a trace it refused"
+
+accept() {   # accept <jq edit of the example> <a line the reading must then hold>
+  jq "$1" "$tw/base.json" > "$T"
+  out=$(build) || fail "trace-build refused: $1: $out"
+  grep -qF -- "$2" "$M" || fail "after '$1' the reading has no '$2'"
+}
+accept '.kind = "how" | del(.together) | .steps |= map(del(.misses))' '## How to watch it live'
+if grep -q 'together' "$M"; then fail "a trace without together still wrote that section"; fi
+accept '.kind = "change" | .change = {what: "PR 31: one order for one key"} | .steps[1].changed = [17] | .steps[1].before = "The id was random."' \
+  '+ 17  const orderId = newOrderId();'
+grep -qF -- '- **Step [2](#step-2)**, line 17. Before: The id was random.' "$M" || fail "the change section is missing its step: $(grep -A3 'What the change touches' "$M")"
+accept '.steps[1].seen = "run" | .steps[1].stop += ["hit"] | .steps[1].data = "key=k-1 orderId=o-aaa"' \
+  '8 steps: 7 read from code, 1 confirmed on a running system.'
+grep -qF 'seen to stop on a run' "$M" || fail "a breakpoint that was hit is not shown as hit"
+accept '.steps[3].next = [[5, "the job is queued"], [8, "the queue is down"]]' \
+  '→ step [5](#step-5) (the job is queued), or step [8](#step-8) (the queue is down)'
+
+# The code moves under the trace: one line of step 2 changes.
+cp "$tw/base.json" "$T" && build >/dev/null || fail "the copy of the example did not build"
+C="$tw/p/src/orders/OrderController.ts"
+sed 's/newOrderId();/newOrderId(key);/' "$C" > "$C.new" && mv "$C.new" "$C"
+if out=$(node "$TC" --repo "$tw/p" 2>&1); then fail "trace-check missed an edited line: $out"; fi
+grep -qE '^retry-second-order +step 2 +src/orders/OrderController.ts:16-17 +changed since 3f2a9c1$' <<< "$out" || fail "trace-check said: $out"
+[ "$(grep -c '^retry-second-order' <<< "$out")" = 1 ] || fail "trace-check named more than the one step: $out"
+cmp -s "$T" "$tw/base.json" || fail "trace-check rewrote the trace"
+if out=$(build); then fail "trace-build built a trace whose lines had changed"; fi
+grep -qF 'step 2: the lines at src/orders/OrderController.ts:16-17 changed after this step was written' <<< "$out" || fail "trace-build on changed lines said: $out"
+out=$(build --rehash) || fail "trace-build --rehash failed: $out"
+grep -qF '17  const orderId = newOrderId(key);' "$M" || fail "after --rehash the reading still shows the old line"
+node "$TC" --repo "$tw/p" >/dev/null || fail "trace-check still reports a step after --rehash"
+
+# A README.md in the folder that a person wrote is left alone.
+echo "# Our own notes" > "$tw/p/docs/traces/README.md"
+out=$(build) || fail "trace-build failed beside a hand-written README: $out"
+[ "$(cat "$tw/p/docs/traces/README.md")" = "# Our own notes" ] || fail "trace-build overwrote a hand-written README.md"
+echo "   the example rebuilds to the committed files, $refused broken traces refused, 4 variants built, a changed line is reported and nothing is rewritten"
 
 echo "OK: pipeline plugin verified"
