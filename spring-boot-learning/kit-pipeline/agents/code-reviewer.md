@@ -64,7 +64,9 @@ Sources, in order of authority:
 ## Axis: spec
 
 Sources: the ticket and its spec (fetch them with the commands in `docs/agents/issue-tracker.md`), the event model in
-`docs/eventstorming/` when it exists (command cards and their Given/When/Then specs), and the ADRs. Report:
+`docs/eventstorming/` when it exists (command cards and their Given/When/Then specs), and the ADRs. Given a slice of
+`docs/scope.md` instead of a ticket, the slice's rows are the requirements, and anything the diff builds from the
+page's "Not built" list is "not asked for". Report:
 
 - **Missing or partial:** a requirement or acceptance criterion not met. Quote it.
 - **Not asked for:** behaviour the ticket doesn't call for (scope creep).

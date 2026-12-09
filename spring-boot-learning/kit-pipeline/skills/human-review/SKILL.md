@@ -14,8 +14,8 @@ the builder's reasoning in view. Carry on if the human says so.
 ## 1. Load the pull request
 
 - `gh pr view <n> --json title,body,headRefOid,baseRefName,files,additions,deletions,comments` and `gh pr diff <n>`.
-- The ticket and spec it closes, the reviewer summary and judgement calls `/implement` posted, and
-  `docs/agents/stack.md` (build mode, migration tool).
+- The ticket and spec it closes (for a slice of a small project: that slice and its rows in `docs/scope.md`), the
+  reviewer summary and judgement calls `/implement` posted, and `docs/agents/stack.md` (build mode, migration tool).
 - `GLOSSARY.md` and the ADRs in the touched area, so every question uses the project's words.
 
 Done when you can state, in one line, what the PR changes and why.
@@ -110,7 +110,8 @@ A test that goes red guards the place: name it. If every test stays green, nothi
 when `path:line` is wrong" joins the judgement calls.
 
 Then go through the judgement calls one by one. The human decides each: fix in this PR, follow-up ticket, or accept as
-is. A follow-up is a ticket of its own, written with `/to-tickets`. Never add it as a comment on another ticket: it
+is. A follow-up is a ticket of its own, written with `/to-tickets`; in a small project it is a line under "Not built" on
+the scope page, or a new slice when the human wants it built. Never add it as a comment on another ticket: it
 grows that ticket where no budget counts it.
 
 Done when every question has a checked answer, every broken place is restored, and every judgement call has a

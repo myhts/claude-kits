@@ -16,6 +16,18 @@ wrote it; edit it by hand whenever the project changes.
 - A path written `<plugin>@kits: <path>` is inside that plugin's folder. `claude plugin list --json` gives the folder as
   `installPath`.
 
+## Size
+
+- **Size:** <small | full>
+  - **small:** hours to a couple of days, one person, one source document such as a brief. The plan is one page,
+    `docs/scope.md`: what the source asks for, the slices, and what is not built. `/implement scope` builds a slice.
+    There is no grilling, spec or tickets, and `/setup-project` wrote only this card, the `CLAUDE.md` block and the
+    scope page. The budget is on the scope page, and `/next` shows how much of it is left.
+  - **full:** a product. `/grill-with-docs`, `/to-spec` and `/to-tickets`, then `/implement <ticket>`.
+- **Source:** <the document the work answers, as a path or a link | none>
+- **To change it:** run `/pipeline:setup-project size`. Going from small to full writes the files the small size
+  left out. For a new piece of small work, run `/pipeline:setup-project scope <source>`.
+
 ## Commands
 
 `/setup-project` ran each command once. "not set up yet" means the project doesn't have it so far.

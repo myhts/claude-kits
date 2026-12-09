@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Build one ticket, or the ready tickets of a spec, into a reviewed pull request: test-first in the project's build mode (learn, build-with-me or deliver), then automated checks, a review sized by the merge danger, fixes and a PR body. Never merges."
+description: "Build one ticket, the ready tickets of a spec, or the next slice of a small project's scope page, into a reviewed pull request: test-first in the project's build mode (learn, build-with-me or deliver), then automated checks, a review sized by the merge danger, fixes and a PR body. Never merges."
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,8 @@ Turn a ticket into a pull request a human can review in minutes. The implementer
 good; the human decides. Run this in the main session: it starts the subagents, and a subagent can't start others.
 
 Agents named here are the pipeline plugin's (`pipeline:implementer`, `pipeline:code-reviewer`, and so on). Arguments:
-a ticket or spec reference, and optionally a mode (`learn`, `build-with-me`, `deliver`) that overrides the stack card.
+a ticket or spec reference, or `scope` for a small project (see "A slice of the scope page"), and optionally a mode
+(`learn`, `build-with-me`, `deliver`) that overrides the stack card.
 The human can also name a reviewer's model for this one review ("code-reviewer on session", "blind-reviewer on sonnet,
 high"); step 4 uses it.
 
@@ -44,6 +45,28 @@ Carry on if the human says so.
 
 Done when the title, the mode, the seams and the base branch are stated and agreed, and the ticket's open decisions
 are settled.
+
+## A slice of the scope page
+
+In a project whose stack card says the size is `small`, the work is a slice of `docs/scope.md`, not a ticket. The
+argument is `scope`, with a slice number to pick one. Steps 1 to 8 apply with these differences:
+
+- **Load (step 1).** Read the scope page on the base branch. A slice is done when its box is ticked there. It is
+  ready when it isn't done, every slice it comes `after` is done, and no `slice/<n>-` branch or open pull request
+  exists for it. Build the first ready slice. In deliver mode, build every ready slice in parallel, each with its own
+  implementer, worktree and PR. With none ready, say which pull request the next slice waits on, and stop.
+- **No cold read.** The human read and agreed the scope page, and "Decided" holds their answers. If the slice still
+  leaves open something that changes behaviour, ask once and add the answer to "Decided" in this PR.
+- **Seams.** The tests the slice's rows name under "Proved by". Confirm them only if a row names none.
+- **Build (step 2).** The branch is `slice/<n>-<slug>`. Give the implementer the scope page and the slice number. It
+  builds what the slice's rows say and nothing else, and ticks the slice's box on its branch.
+- **Review (step 4).** Give the spec axis the scope page and the slice number in place of a ticket.
+- **Beyond the scope (step 5).** A finding whose fix needs behaviour with no row becomes a proposed line under "Not
+  built", not a follow-up ticket. The human moves it into a slice if they want it.
+- **Over budget (step 6).** Propose a split on the scope page: the second half becomes a new slice with the next free
+  number, `after` this one.
+- **The PR (step 7).** The body ends with `Slice <n> of docs/scope.md` in place of `Closes #<ticket>`.
+- **Stop (step 8).** Name `/pipeline:next` too: it shows the budget, the time used and the slices still open.
 
 ## 2. Build, in the chosen mode
 

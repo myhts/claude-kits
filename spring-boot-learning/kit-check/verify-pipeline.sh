@@ -5,7 +5,8 @@
 #      lets feature-branch pushes and ordinary clean-up through
 #   3. plugins: `claude plugin validate` passes for the marketplace at the repo root
 #   4. every plugin installs and loads its parts
-#   5. /next: its script names the right next step for each state of a repo (gh is stubbed, so it runs offline)
+#   5. /next: its script names the right next step for each state of a repo, a small project's slices and budget
+#      included (gh is stubbed, so it runs offline)
 #   6. protecting main: protect-main.sh sends the right ruleset, and only adds to one that exists (gh is stubbed too)
 #   7. time and usage: usage.sh adds up a made-up session's replies, counts each once, and starts at the command
 #   8. protected paths: protected-paths.sh turns each entry into the right rule, only adds, refuses entries that
@@ -286,6 +287,46 @@ next_is "uncommitted files on main" $'3\tMove the changes on main'
 echo "garbage" > "$fix/prs"
 next_is "gh returns something other than JSON" $'3\tMove the changes on main'
 grep -q '^WARN' <<< "$out" || fail "/next: bad JSON from gh didn't produce a WARN line"
+# A small project: the plan is docs/scope.md. /next reads its slices, and its budget from Started.
+clear_fix; rm "$proj/stray.txt"; git -C "$proj" branch -q -D ticket/44-renew
+printf -- '- **Default:** deliver\n- **Base branch:** main\n- **Size:** small\n' > "$proj/docs/agents/stack.md"
+git -C "$proj" add -A && git -C "$proj" commit -q -m small
+next_is "small, no scope page" $'1\t/pipeline:setup-project scope <source>'
+scope_page() {   # scope_page <box of slice 1> <of 2> <of 3>: commits the page with those boxes on main
+  { printf -- '- **Budget:** 3 hours\n- **Started:** 2026-12-09T10:00Z\n\n## Slices\n\n'
+    printf -- '- [%s] 1. Seed to stored page (rows 1, 3) · 60 min\n      Done when: a page is stored\n' "$1"
+    printf -- '- [%s] 2. Follow links (row 2) · 45 min · after 1\n      Done when: each page is fetched once\n' "$2"
+    printf -- '- [%s] 3. Retry and dead-letter (row 5) · 45 min · after 1 · cut first\n      Done when: a failure is kept\n' "$3"
+  } > "$proj/docs/scope.md"
+  git -C "$proj" add -A && git -C "$proj" commit -q -m scope; }
+clock_is() { grep -qF "CLOCK"$'\t'"$1" <<< "$out" || fail "/next, the clock: expected '$1', got: $out"; }
+started=1796810400                                          # 2026-12-09T10:00Z
+export WHERE_NOW=$((started + 3600))
+scope_page ' ' ' ' ' '
+next_is "small, the first slice" $'3\t/pipeline:implement scope'
+grep -q 'Slice 1, "Seed to stored page", is ready' <<< "$out" || fail "/next: the first slice isn't named: $out"
+if grep -q 'also ready' <<< "$out"; then fail "/next offered a slice that comes after an open one: $out"; fi
+clock_is "Budget 3 hours · 1 h 00 used · 2 h 00 left · 3 slices open, about 2 h 30 of work. That doesn't fit: cut slice 3,"
+scope_page x ' ' ' '
+next_is "small, two slices ready" $'3\t/pipeline:implement scope'
+grep -q 'Slice 2, "Follow links", is ready.* 1 more slice also ready. In deliver mode' <<< "$out" || fail "/next: slices 2 and 3 aren't both ready: $out"
+clock_is "Budget 3 hours · 1 h 00 used · 2 h 00 left · 2 slices open, about 1 h 30 of work."
+if grep -q "doesn't fit" <<< "$out"; then fail "/next said work that fits doesn't: $out"; fi
+jq -n "[$pr | .headRefName = \"slice/2-follow-links\"]" > "$fix/prs"
+next_is "small, a slice in review" $'6\t/pipeline:human-review #57'
+grep -q $'^ALSO\t3\t/pipeline:implement scope\tSlice 3,' <<< "$out" || fail "/next: slice 3 isn't offered beside the review of slice 2: $out"
+clear_fix
+git -C "$proj" switch -q -c slice/2-follow-links && git -C "$proj" commit -q --allow-empty -m wip && git -C "$proj" switch -q main
+next_is "small, a slice branch with no PR" $'3\tFinish slice 2 on slice/2-follow-links'
+git -C "$proj" branch -q -D slice/2-follow-links && git -C "$proj" branch -q slice/1-again
+scope_page ' ' ' ' ' '
+next_is "small, nothing can start" $'3\tLook at docs/scope.md'
+git -C "$proj" branch -q -D slice/1-again
+export WHERE_NOW=$((started + 12000))
+scope_page x x x
+next_is "small, every slice merged" $'2\tRun the whole thing once'
+clock_is "Budget 3 hours · 3 h 20 used, 20 min over · every slice is merged."
+unset WHERE_NOW
 echo "   $cases repo states, each with the expected next step"
 
 echo "== 6. protect-main.sh"

@@ -3,6 +3,7 @@
 # Read-only: git, gh and jq queries. Nothing is written here or on GitHub.
 # Prints tab-separated lines:
 #   REPO  <owner/repo>  <branch>  <build mode>
+#   CLOCK <a small project's budget, the time used and the slices still open, as one sentence>
 #   WARN  <something it couldn't read>
 #   NEXT  <step 0-9>  <what to type or do>  <why>    the first rule that matches
 #   ALSO  <step 0-9>  <what to type or do>  <why>    up to three more matches, in rule order
@@ -14,9 +15,11 @@ hits=() warns=()
 hit()  { hits+=("$1"$'\t'"$2"$'\t'"$3"); }   # hit <step> <what to type or do> <why>
 warn() { warns+=("$1"); }
 plural() { if [ "$1" = 1 ]; then echo "1 $2"; else echo "$1 ${2}s"; fi; }
+span() { if [ "$1" -ge 60 ]; then printf '%d h %02d' $(($1 / 60)) $(($1 % 60)); else printf '%d min' "$1"; fi; }
 report() {   # report <repo>: print everything collected, then stop
   local h i=0
   printf 'REPO\t%s\t%s\t%s\n' "$1" "$branch" "${mode:--}"
+  [ -z "$clock" ] || printf 'CLOCK\t%s\n' "$clock"
   for h in ${warns[@]+"${warns[@]}"}; do printf 'WARN\t%s\n' "$h"; done
   for h in ${hits[@]+"${hits[@]}"}; do
     if [ $i -eq 0 ]; then printf 'NEXT\t%s\n' "$h"; else printf 'ALSO\t%s\n' "$h"; fi
@@ -25,7 +28,7 @@ report() {   # report <repo>: print everything collected, then stop
   exit 0
 }
 
-branch=- mode=
+branch=- mode= clock=
 root=$(git rev-parse --show-toplevel 2>/dev/null) || {
   hit 0 "git init, then /pipeline:setup-project" "This folder is not a git repository."; report -; }
 cd "$root" || exit 1
@@ -34,6 +37,7 @@ card=docs/agents/stack.md
 [ -f "$card" ] || { hit 0 /pipeline:setup-project "There is no stack card ($card): the flow isn't set up here yet."; report -; }
 mode=$(sed -n 's/^- \*\*Default:\*\* *\([a-z-][a-z-]*\).*/\1/p' "$card" | head -1)
 base=$(sed -n 's/^- \*\*Base branch:\*\* *\([^ ]*\).*/\1/p' "$card" | head -1)
+size=$(sed -n 's/^- \*\*Size:\*\* *\([a-z][a-z]*\).*/\1/p' "$card" | head -1)   # no Size section: the full size
 command -v jq >/dev/null || {
   hit 0 "Install jq (brew install jq, or apt install jq)" "The merge guard reads commands with jq; without it, it lets everything through."
   report -; }
@@ -135,6 +139,10 @@ done
 # ---- 3: work on a branch with no pull request yet ---------------------------------------------------------------------
 heads=$(jq -r '.[].headRefName' <<< "$allprs")
 ticket_of() { sed -n 's#^ticket/\([0-9][0-9]*\).*#\1#p' <<< "$1"; }
+slice_of() { sed -n 's#^slice/\([0-9][0-9]*\).*#\1#p' <<< "$1"; }
+work_of() {   # work_of <branch>: "ticket #42" or "slice 2", or nothing for any other branch
+  local t s; t=$(ticket_of "$1"); s=$(slice_of "$1")
+  if [ -n "$t" ]; then echo "ticket #$t"; elif [ -n "$s" ]; then echo "slice $s"; fi; }
 ahead() { git rev-list --count "$since..$1" 2>/dev/null || echo 0; }
 dirty=$(git status --porcelain | grep -c .)
 if [ "$branch" = "$base" ]; then
@@ -145,16 +153,92 @@ elif [ "$branch" != HEAD ] && ! grep -qxF "$branch" <<< "$heads"; then
   if [ "$dirty" -gt 0 ] || [ "$n" -gt 0 ]; then
     what=""; [ "$n" -eq 0 ] || what=$(plural "$n" commit)
     [ "$dirty" -eq 0 ] || what="${what:+$what and }$(plural "$dirty" "uncommitted file")"
-    t=$(ticket_of "$branch")
-    if [ -n "$t" ]; then hit 3 "Finish ticket #$t on $branch" "It has $what and no PR yet. Ask Claude to finish it and open the PR."
+    t=$(work_of "$branch")
+    if [ -n "$t" ]; then hit 3 "Finish $t on $branch" "It has $what and no PR yet. Ask Claude to finish it and open the PR."
     else hit 4 "Open a PR for $branch" "It has $what and no PR yet."; fi
   fi
 fi
-for b in $(git for-each-ref --format='%(refname:short)' refs/heads/ticket/); do
+for b in $(git for-each-ref --format='%(refname:short)' refs/heads/ticket/ refs/heads/slice/); do
   [ "$b" != "$branch" ] && ! grep -qxF "$b" <<< "$heads" && [ "$(ahead "$b")" -gt 0 ] || continue
-  hit 3 "Finish ticket #$(ticket_of "$b") on $b" "The branch has commits and no PR yet (a worktree, perhaps). Ask Claude to finish it and open the PR."
+  hit 3 "Finish $(work_of "$b") on $b" "The branch has commits and no PR yet (a worktree, perhaps). Ask Claude to finish it and open the PR."
   break
 done
+
+# ---- 3 and 2: the slices of a small project's scope page, and its clock ------------------------------------------------
+# One row per slice: number, done (x or -), minutes, the slices it comes after (commas, or -), cut (cut or -), name.
+# Ticks are read on the base branch: a slice's own pull request ticks its box, so a tick there means it is merged.
+# A slice is busy when a slice/<n>- branch or an open pull request from one exists.
+scope=docs/scope.md open=0
+if [ "$size" = small ]; then
+  page=$(git show "$since:$scope" 2>/dev/null || cat "$scope" 2>/dev/null)
+  slices=$(awk '/^- \[[ xX]\] [0-9]+\./ {
+    state = ($0 ~ /^- \[[xX]\]/) ? "x" : "-"
+    n = $0; sub(/^- \[.\] /, "", n); sub(/\..*/, "", n)
+    min = 0; if (match($0, /[0-9]+ min/)) min = substr($0, RSTART, RLENGTH - 4)
+    after = "-"
+    if (match($0, /after [0-9][0-9, and]*/)) {
+      after = substr($0, RSTART + 6, RLENGTH - 6); gsub(/[^0-9]+/, ",", after); sub(/,$/, "", after) }
+    cut = ($0 ~ /cut first/) ? "cut" : "-"
+    name = $0; sub(/^- \[.\] [0-9]+\. */, "", name); sub(/ *(\(rows? |·).*/, "", name)
+    printf "%s\t%s\t%d\t%s\t%s\t%s\n", n, state, min, after, cut, name }' <<< "$page")
+  if [ -z "$page" ]; then
+    hit 1 "/pipeline:setup-project scope <source>" "This is a small project with no $scope yet: that one page is its plan."
+  elif [ -z "$slices" ]; then
+    hit 1 "Add the slices to $scope" "The page has no slices in the form \"- [ ] 1. name\", so there is nothing to build from."
+  else
+    busy_slices=$( { jq -r '.[].headRefName' <<< "$prs"; git for-each-ref --format='%(refname:short)' refs/heads/slice/; } \
+      | sed -n 's#^slice/\([0-9][0-9]*\).*#\1#p' | sort -u)
+    done_slices=$(awk -F'\t' '$2 == "x" {print $1}' <<< "$slices")
+    ready_slices="" open_min=0 cut_first=""
+    while IFS=$'\t' read -r n state min after cut name; do
+      [ "$state" != x ] || continue
+      open=$((open + 1)); open_min=$((open_min + min)); [ "$cut" != cut ] || cut_first=$n
+      ! grep -qxF "$n" <<< "$busy_slices" || continue
+      blocked=0
+      if [ "$after" != - ]; then
+        for a in ${after//,/ }; do grep -qxF "$a" <<< "$done_slices" || blocked=1; done
+      fi
+      [ $blocked -eq 1 ] || ready_slices="$ready_slices$n"$'\t'"$name"$'\n'
+    done <<< "$slices"
+    if [ -n "$ready_slices" ]; then
+      IFS=$'\t' read -r n name <<< "$(head -1 <<< "$ready_slices")"
+      more=$(( $(grep -c . <<< "$ready_slices") - 1 )); extra=""
+      if [ $more -gt 0 ]; then
+        extra=" $(plural $more "more slice") also ready."
+        [ "$mode" != deliver ] || extra="$extra In deliver mode they are built in parallel."
+      fi
+      hit 3 "/pipeline:implement scope" "Slice $n, \"$name\", is ready: every slice it comes after is merged, and it has no PR or branch yet.$extra"
+    elif [ $open -eq 0 ]; then
+      hit 2 "Run the whole thing once, then write the notes" "Every slice on $scope is merged. For more work: /pipeline:setup-project scope <source>."
+    fi
+    # The clock: the budget counts from Started, in time on the clock, breaks included.
+    budget=$(sed -n 's/^- \*\*Budget:\*\* *//p' <<< "$page" | head -1)
+    started=$(sed -n 's/^- \*\*Started:\*\* *//p' <<< "$page" | head -1)
+    bmin=$(awk -v s="$budget" 'BEGIN { n = s + 0
+      if (s ~ /min/) n = n; else if (s ~ /h/) n *= 60; else if (s ~ /d/) n *= 1440; else n = 0
+      printf "%d", n }')
+    start=
+    if grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z$' <<< "$started"; then
+      start=$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "${started%Z}:00Z" +%s 2>/dev/null \
+        || date -u -d "$started" +%s 2>/dev/null || true)   # BSD date, then GNU date
+    fi
+    if [ "$bmin" -gt 0 ] && [ -n "$start" ]; then
+      used=$(( (${WHERE_NOW:-$(date +%s)} - start) / 60 )); left=$((bmin - used))
+      clock="Budget $budget · $(span $used) used"
+      if [ $left -ge 0 ]; then clock="$clock · $(span $left) left"; else clock="$clock, $(span $((-left))) over"; fi
+      if [ $open -eq 0 ]; then clock="$clock · every slice is merged."
+      else
+        clock="$clock · $(plural $open slice) open, about $(span $open_min) of work."
+        if [ $open_min -gt $left ]; then
+          if [ -n "$cut_first" ]; then clock="$clock That doesn't fit: cut slice $cut_first, or make a slice smaller."
+          else clock="$clock That doesn't fit: cut a slice, or make one smaller."; fi
+        fi
+      fi
+    elif [ -n "$budget" ] && [ "$budget" != none ]; then
+      warn "the budget on $scope (\"$budget\", started \"$started\") isn't a time and a start, so there is no clock"
+    fi
+  fi
+fi
 
 # ---- 3 to 1: tickets, specs and maps ----------------------------------------------------------------------------------
 # A ticket is busy when an open PR closes it or a ticket/<n>- branch exists for it.
@@ -212,7 +296,9 @@ if [ -n "$row" ]; then
 fi
 
 # ---- 1: nothing open, so start something ------------------------------------------------------------------------------
-if [ ${#hits[@]} -eq 0 ]; then
+if [ ${#hits[@]} -eq 0 ] && [ "$size" = small ]; then
+  hit 3 "Look at $scope" "$(plural "$open" slice) open and none can start: each comes after a slice that isn't merged or is being built. Check each \"after\"."
+elif [ ${#hits[@]} -eq 0 ]; then
   why="No open PRs, ready tickets, specs or maps."
   [ -f GLOSSARY.md ] || [ -f GLOSSARY-MAP.md ] || why="$why The first feature also starts GLOSSARY.md."
   hit 1 "/pipeline:grill-with-docs <your next idea>" "$why For work bigger than one session: /pipeline:wayfinder <idea>."
