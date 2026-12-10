@@ -6,8 +6,8 @@
     {
       "name": "pipeline",
       "source": "./spring-boot-learning/kit-pipeline",
-      "description": "The delivery pipeline for any stack: /setup-project, /grill-with-docs, /wayfinder, /to-spec, /to-tickets, /implement, /human-review, /deploy, /retro, /next, /project-explorer, /trace, the event-storming discipline, the core skills, seven agents, the merge guard and a ruleset that protects main. A small project runs on a one-page plan with a budget.",
-      "version": "0.8.0",
+      "description": "The delivery pipeline for any stack: /setup-project, /grill-with-docs, /wayfinder, /to-spec, /to-tickets, /implement, /human-review, /deploy, /retro, /next, /project-explorer, /trace, the event-storming discipline, the core skills, seven agents, the merge guard and a ruleset that protects main. A small project runs on a one-page plan with a budget, and every pull request built in deliver mode comes with a short trace whose command was run.",
+      "version": "0.9.0",
       "author": { "name": "Aseem Pareek" },
       "license": "Apache-2.0",
       "keywords": ["pipeline", "tdd", "event-storming", "code-review", "kubernetes"],

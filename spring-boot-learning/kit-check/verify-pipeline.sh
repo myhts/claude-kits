@@ -13,7 +13,9 @@
 #      aren't paths in the repository, and suggests from names without opening a file
 #   9. trace tools: trace-build refuses a trace with a wrong line, a card or a trace that is too long, a step number
 #      that doesn't exist and a run that was only read, and rebuilds the example to exactly the committed files;
-#      trace-check names the step whose lines changed and rewrites nothing
+#      trace-check names the step whose lines changed and rewrites nothing. A link to another trace's step lands on
+#      one, a change trace stays at 8 steps of its own, --run records passed or failed on the page's first line, the
+#      reading order puts a trace after those it links to, and --repeats lists the steps an earlier trace shows
 # Nothing is installed or changed; step 1 only downloads public files into a temp folder.
 #   ./verify-pipeline.sh                    run all checks
 #   ./verify-pipeline.sh --update-upstream  rewrite kit-pipeline/upstream/ from the commit pinned in upstream.lock
@@ -605,10 +607,57 @@ out=$(build --rehash) || fail "trace-build --rehash failed: $out"
 grep -qF '17  const orderId = newOrderId(key);' "$M" || fail "after --rehash the reading still shows the old line"
 node "$TC" --repo "$tw/p" >/dev/null || fail "trace-check still reports a step after --rehash"
 
+# The change trace: three steps of its own, three that link to the bug trace. A link must land on a step that shows
+# lines, and a change trace stays short.
+L="$tw/p/docs/traces/limit-orders-per-customer.trace.json" LM="$tw/p/docs/traces/limit-orders-per-customer.md"
+cp "$L" "$tw/change.json"
+buildc() { node "$TB" "$L" --repo "$tw/p" "$@" 2>&1; }
+refusec() {   # refusec <jq edit of the change trace> <what the error must say>
+  jq "$1" "$tw/change.json" > "$L"
+  if out=$(buildc); then fail "trace-build accepted: $1"; fi
+  grep -qF -- "$2" <<< "$out" || fail "trace-build refused '$1' without saying '$2': $out"
+  refused=$((refused + 1))
+}
+refusec '.steps[3].same = ["gone-trace", 2]'                                 'gone-trace, which is not a trace in this folder'
+refusec '.steps[3].same = ["retry-second-order", 30]'                        'same names step 30 of retry-second-order, which does not exist'
+refusec '.steps[3].where = ["src/orders/OrderController.ts", 16, 17]'       'needs exactly one of'
+refusec '.steps[3].notes = {"16": "a note"}'                                 'a `same` step has none'
+refusec '.steps as $s | .steps = [range(1; 10) | . as $i | $s[0] | .n = $i]' '9 steps with lines of their own; a change trace holds at most 8'
+refusec '.run.result = "passed"'                                             'a result needs at'
+refusec '.spine = "yes"'                                                     'true on the one trace to read first'
+cp "$tw/change.json" "$L"
+
+# --run runs the command from the repository root and records the result on the page's first line.
+jq '.run = {command: "test -f src/orders/rateLimit.ts", shows: "the file is there"}' "$tw/change.json" > "$L"
+out=$(buildc --run) || fail "trace-build --run with a passing command failed: $out"
+grep -qF '**Run: passed** on an uncommitted working tree' "$LM" || fail "a passed run is not on the page: $(sed -n 3,5p "$LM")"
+[ "$(jq -r .run.result "$L")" = passed ] || fail "trace-build --run did not record the result in the data"
+jq '.run = {command: "echo the reason it failed; exit 3"}' "$tw/change.json" > "$L"
+if out=$(buildc --run); then fail "trace-build --run passed a command that exits 3"; fi
+grep -qF 'FAILED (exit code 3)' <<< "$out" && grep -qF '| the reason it failed' <<< "$out" || fail "a failed run did not show its exit code and output: $out"
+grep -qF '**Run: failed**' "$LM" || fail "a failed run is not on the page"
+cp "$tw/change.json" "$L" && buildc >/dev/null || fail "the change trace did not build again"
+grep -qF '**Not run yet.** Command:' "$LM" || fail "a trace that was never run does not say so first"
+
+# The reading order: a trace comes after every trace it links to, whatever its name; the spine comes first.
+R="$tw/p/docs/traces/README.md"
+jq 'del(.spine)' "$tw/base.json" > "$T" && node "$TB" "$tw/p/docs/traces" --repo "$tw/p" --rehash >/dev/null 2>&1 || fail "the folder did not build"
+grep -qE '^\| 1 \| \[Why does a retry' "$R" || fail "a trace was listed before the trace it links to: $(grep '^| [0-9]' "$R")"
+grep -qF '3 new, 3 shown earlier' "$R" || fail "the index does not say how many steps are shown earlier"
+out=$(node "$TC" --repo "$tw/p" --repeats 2>&1) && grep -qF 'No step repeats' <<< "$out" || fail "--repeats on the example: $out"
+jq '.steps[3] = (.steps[3] | del(.same) | .where = ["src/orders/OrderController.ts", 16, 17] | .notes = {"17": "the id"})' "$tw/change.json" > "$L"
+out=$(node "$TC" --repo "$tw/p" --repeats 2>&1)
+grep -qE '^limit-orders-per-customer +step 4 +src/orders/OrderController.ts:16-17 +also in retry-second-order step 2' <<< "$out" || fail "--repeats missed a repeated step: $out"
+cp "$tw/change.json" "$L" && rm "$T"
+if out=$(node "$TC" --repo "$tw/p" 2>&1); then fail "trace-check missed links to a trace that is gone"; fi
+[ "$(grep -c 'links to a trace that is gone' <<< "$out")" = 3 ] || fail "trace-check on links to a deleted trace said: $out"
+cp "$tw/base.json" "$T" && build --rehash >/dev/null || fail "the bug trace did not build again"
+
 # A README.md in the folder that a person wrote is left alone.
 echo "# Our own notes" > "$tw/p/docs/traces/README.md"
 out=$(build) || fail "trace-build failed beside a hand-written README: $out"
 [ "$(cat "$tw/p/docs/traces/README.md")" = "# Our own notes" ] || fail "trace-build overwrote a hand-written README.md"
 echo "   the example rebuilds to the committed files, $refused broken traces refused, 5 variants built, a changed line is reported and nothing is rewritten"
+echo "   links land on a step that shows lines, a run is recorded passed or failed, the reading order follows the links"
 
 echo "OK: pipeline plugin verified"

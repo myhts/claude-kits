@@ -57,6 +57,18 @@ wrote it; edit it by hand whenever the project changes.
   - **deliver:** the implementer builds the whole ticket; the automated review loop runs before the PR.
 - A ticket can override it: `/implement <ticket> deliver`.
 
+## Traces
+
+- **Traces:** <local | committed>
+
+In deliver mode, `/implement` writes a short trace with every pull request, in `docs/traces/`: the path through the
+changed lines, at most 8 steps, and one command that walks it, already run. `/pipeline:trace tour` puts the traces in
+reading order and `/pipeline:trace run` runs them all again.
+
+- **local:** `docs/traces/` is in `.gitignore`. The traces stay on this machine, out of the repository's history.
+- **committed:** each trace goes in with its pull request.
+- **To change it:** edit the line, and add `docs/traces/` to `.gitignore` or take it out.
+
 ## Review models
 
 The model and effort each reviewer runs on in `/implement`'s automated review. `session` means whatever your session

@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Build one ticket, the ready tickets of a spec, or the next slice of a small project's scope page, into a reviewed pull request: test-first in the project's build mode (learn, build-with-me or deliver), then automated checks, a review sized by the merge danger, fixes and a PR body. Never merges."
+description: "Build one ticket, the ready tickets of a spec, or the next slice of a small project's scope page, into a reviewed pull request: test-first in the project's build mode (learn, build-with-me or deliver), then automated checks, a review sized by the merge danger, fixes, a run trace of the change and a PR body. Never merges."
 disable-model-invocation: true
 ---
 
@@ -179,18 +179,38 @@ green.
 
 ## 6. Keep the PR small
 
-Count the changed lines against the stack card's budget, leaving out lockfiles, generated code and snapshots. Over
+Count the changed lines against the stack card's budget, leaving out lockfiles, generated code, snapshots and
+`docs/traces/`. Over
 budget: propose a split before opening anything. A prefactor goes in its own PR, and the rest goes into new tickets
 through `/to-tickets`.
 
 ## 7. Open the pull request
 
-1. Call the Skill tool with `pr` to write the body: summary as a picture, evidence before and after, merge danger.
-2. For evidence, show the test that failed before the change and passes after it. For a visible change, have
+1. **The trace**, in deliver mode only: in `learn` and `build-with-me` the human wrote or watched every block. Write it
+   now, after the fixes, so it shows the code that will be reviewed. Start a fresh `general-purpose` subagent and give
+   it:
+   - the worktree's path, to work in, and the base branch;
+   - `${CLAUDE_SKILL_DIR}/../trace/SKILL.md`, to follow its steps 2 to 7 for a `change` trace of this branch, with
+     three differences: the diff is `git diff <base>...HEAD`, not `gh pr diff`; the id is the branch name with `/`
+     as `-` (`ticket-42-renew`), and `change.what` is the ticket's or slice's title; and step 6's question is not
+     asked;
+   - the tests at the agreed seams, to choose the `run` command from;
+   - when the stack card's "Traces" line says `local`: the main checkout's `docs/traces/`. It copies the
+     `*.trace.json` files from there into the worktree's `docs/traces/` before it starts, so it can link to them.
+
+   It builds its own file with `--run` and reports the trace's path, how the run went, and how many steps have lines
+   of their own and how many are links. A failed run stops here: a wrong command is corrected; code that fails is a
+   confirmed must-fix, back to step 5. Then, when traces are `committed`, it commits `docs/traces/<id>.trace.json`,
+   `<id>.md` and `README.md` to the branch. When they are `local`, you copy those three files from the worktree into
+   the main checkout's `docs/traces/`.
+2. Call the Skill tool with `pr` to write the body: summary as a picture, evidence before and after, merge danger.
+   Add one line for the trace: `Trace: docs/traces/<id>.md · run passed at <sha>`, with "(local, not in the
+   repository)" when traces are local.
+3. For evidence, show the test that failed before the change and passes after it. For a visible change, have
    `e2e-tester` take a screenshot of the running app with the Playwright MCP.
-3. Push the branch (`git push -u origin <branch>`) and open the PR with `gh pr create`, its body ending in
+4. Push the branch (`git push -u origin <branch>`) and open the PR with `gh pr create`, its body ending in
    `Closes #<ticket>`.
-4. Post the judgement calls and a one-line summary per reviewer as a PR comment. Its first line says how the change
+5. Post the judgement calls and a one-line summary per reviewer as a PR comment. Its first line says how the change
    was built and reviewed, because `/human-review` sizes itself from it:
    `Built in: <mode> · Automated review: <light | full> (<reason>)`.
    Its last part is the time and usage. Run `bash "${CLAUDE_SKILL_DIR}/usage.sh" implement` just before you post,
@@ -200,5 +220,5 @@ through `/to-tickets`.
 
 ## 8. Stop
 
-Report the PR link, the reviewer summaries, the judgement calls, the time-and-usage table as it was posted, and the
-next step: `/human-review <PR>`, in a fresh session (`/clear` first). The human merges; this skill never does, and the merge guard blocks it anyway.
+Report the PR link, the trace's path and how its run went, the reviewer summaries, the judgement calls, the
+time-and-usage table as it was posted, and the next step: `/human-review <PR>`, in a fresh session (`/clear` first). The human merges; this skill never does, and the merge guard blocks it anyway.

@@ -2,6 +2,8 @@
 
 # Why does a retry create a second order?
 
+**Not run yet.** Command: `npx vitest run src/orders/retry.test.ts`. A pass would show that two `POST /orders` with one `Idempotency-Key` leave two orders, both `PAID`.
+
 **Answer.** A retry carries the same `Idempotency-Key`, but the API makes a new order id for every request. Every duplicate check after that compares the order id, so none of them sees the retry.
 
 Read at commit `3f2a9c1`. 8 steps: 7 read from code and 1 outside the repository (not read). None was confirmed on a running system.

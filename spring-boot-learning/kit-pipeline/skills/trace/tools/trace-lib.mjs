@@ -4,14 +4,16 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
 
-export const MAX_STEPS = 20, MAX_CARD_LINES = 12;
-const KINDS = ["bug", "how", "change"], MARKS = ["cause", "key", "guard"], SEEN = ["read", "run"];
+export const MAX_STEPS = 20, MAX_CARD_LINES = 12, MAX_CHANGE_STEPS = 8;
+const KINDS = ["bug", "how", "change"], MARKS = ["cause", "key", "guard"], SEEN = ["read", "run"], RESULTS = ["passed", "failed"];
 const FIELDS = {
-  trace: ["id", "question", "kind", "commit", "answer", "path", "lanes", "parts", "steps", "together", "follow", "check", "say", "leftOut", "stopped", "change"],
-  step: ["n", "part", "lane", "what", "title", "where", "outside", "notes", "passes", "next", "mark", "misses", "seen", "stop", "data", "changed", "before", "hash"],
+  trace: ["id", "question", "kind", "commit", "answer", "path", "lanes", "parts", "steps", "together", "follow", "check", "say", "leftOut", "stopped", "change", "spine", "run"],
+  step: ["n", "part", "lane", "what", "title", "where", "outside", "same", "notes", "passes", "next", "mark", "misses", "seen", "stop", "data", "changed", "before", "hash"],
   part: ["id", "title", "time", "note", "watch"],
   lane: ["id", "label"],
+  run: ["command", "shows", "result", "at", "on"],
 };
+const COMMIT = /^([0-9a-f]{7,40}|uncommitted)$/;
 const str = v => typeof v === "string" && v.trim() !== "";
 const int = v => Number.isInteger(v) && v > 0;
 const obj = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -38,7 +40,8 @@ export const refOf = step => step.where ?? step.outside?.near;
 export const hashLines = lines => createHash("sha256").update(lines.map(l => l.trimEnd()).join("\n")).digest("hex").slice(0, 12);
 
 // ---- validate: every error is something a reader would trip over. Returns the lines of each step too.
-export function validate(t, { name, read }) {
+// `sibling(id)` gives another trace of the same folder, parsed, or null: a step may link to one of its steps.
+export function validate(t, { name, read, sibling = () => null }) {
   const errors = [], warnings = [], spans = new Map();
   const err = (w, m) => errors.push(`${w}: ${m}`), warn = (w, m) => warnings.push(`${w}: ${m}`);
   const unknown = (w, o, kind) => { for (const k of Object.keys(o)) if (!FIELDS[kind].includes(k)) warn(w, `unknown field "${k}"`); };
@@ -49,7 +52,18 @@ export function validate(t, { name, read }) {
   else if (name && t.id !== name) err("id", `"${t.id}" must match the file name, ${name}.trace.json`);
   if (!str(t.question)) err("question", "missing");
   if (!KINDS.includes(t.kind)) err("kind", `one of ${KINDS.join(", ")}`);
-  if (!str(t.commit) || !/^([0-9a-f]{7,40}|uncommitted)$/.test(t.commit)) err("commit", "the commit the code was read at (7 to 40 hex digits), or \"uncommitted\"");
+  if (!str(t.commit) || !COMMIT.test(t.commit)) err("commit", "the commit the code was read at (7 to 40 hex digits), or \"uncommitted\"");
+  if (t.spine !== undefined && t.spine !== true) err("spine", "true on the one trace to read first, or absent");
+  if (t.run === undefined) warn("run", "no command: name one that runs on its own and walks this path, usually one test");
+  else if (!obj(t.run) || !str(t.run.command)) err("run", "needs a command: one that runs on its own and walks this path");
+  else {
+    unknown("run", t.run, "run");
+    if (t.run.shows !== undefined && !str(t.run.shows)) err("run", "shows is one sentence: what a pass shows");
+    if (t.run.result !== undefined) {
+      if (!RESULTS.includes(t.run.result)) err("run", `result is ${RESULTS.join(" or ")}, written by trace-build --run`);
+      if (!str(t.run.at) || !COMMIT.test(t.run.at) || !str(t.run.on) || !/^\d{4}-\d{2}-\d{2}$/.test(t.run.on)) err("run", "a result needs at (the commit it ran at) and on (the date); trace-build --run writes all three");
+    } else if (t.run.at !== undefined || t.run.on !== undefined) err("run", "at and on belong with a result; trace-build --run writes all three");
+  }
   if (!str(t.answer)) err("answer", "missing");
   else if (t.answer.length > 400) warn("answer", `${t.answer.length} characters; three short sentences fit in 400`);
   if (!Array.isArray(t.path) || t.path.length < 3 || t.path.length > 7 || !t.path.every(str)) err("path", "the whole route in 3 to 7 sentences (five is the aim), one string each");
@@ -105,15 +119,30 @@ export function validate(t, { name, read }) {
     if (s.mark === "guard" && t.kind === "bug" && !str(s.misses)) warn(w, "a guard in a bug trace needs `misses`: why this check does not catch it");
 
     let span = null;
-    if ((s.where === undefined) === (s.outside === undefined)) err(w, "needs exactly one of `where` (our code) and `outside` (a library, framework or other service)");
+    if ([s.where, s.outside, s.same].filter(x => x !== undefined).length !== 1) err(w, "needs exactly one of `where` (our code), `outside` (a library, framework or other service) and `same` (a step another trace shows)");
     else if (s.where !== undefined) {
       span = spot(w, s.where, "where");
       if (span && span.lines.length > MAX_CARD_LINES) err(w, `${span.path}:${span.first}-${span.last} is ${span.lines.length} lines; a card holds at most ${MAX_CARD_LINES}. Split the step in two`);
       if (!obj(s.notes) || !Object.keys(s.notes).length) warn(w, "no notes: every line that acts on the request gets one");
-    } else {
+    } else if (s.outside !== undefined) {
       if (!obj(s.outside) || !str(s.outside.name)) err(w, "outside needs a name: whose code this is");
       else span = spot(w, s.outside.near, "outside.near");
       for (const k of ["notes", "stop", "changed"]) if (s[k] !== undefined) err(w, `\`${k}\` needs lines of ours; an outside step has none`);
+    } else {
+      // A link: the lines are shown, with their notes, in the other trace. Ours only says what happens here.
+      const [id, k] = Array.isArray(s.same) ? s.same : [];
+      const other = str(id) && id !== t.id ? sibling(id) : null;
+      const theirs = obj(other) && Array.isArray(other.steps) ? other.steps.find(x => obj(x) && x.n === k) : undefined;
+      if (!Array.isArray(s.same) || s.same.length !== 2 || !str(id) || !int(k)) err(w, "same is [the other trace's id, its step number]");
+      else if (id === t.id) err(w, "same names this trace; link to a step of another one");
+      else if (!other) err(w, `same names ${id}, which is not a trace in this folder`);
+      else if (!theirs) err(w, `same names step ${k} of ${id}, which does not exist`);
+      else if (theirs.same !== undefined) err(w, `step ${k} of ${id} is itself a link; link to the step that shows the lines`);
+      else {
+        span = spot(w, theirs.where ?? theirs.outside?.near, `the lines of ${id} step ${k}`);
+        if (span) span.same = { id, n: k };
+      }
+      for (const k of ["notes", "stop", "changed", "data"]) if (s[k] !== undefined) err(w, `\`${k}\` belongs in the trace that shows the lines; a \`same\` step has none`);
     }
     if (span) spans.set(n, span);
     const inside = line => span && int(line) && line >= span.first && line <= span.last;
@@ -193,6 +222,8 @@ export function validate(t, { name, read }) {
   if (t.kind === "change") {
     if (!obj(t.change) || !str(t.change.what)) err("change", "a change trace needs change.what: the pull request or branch, and its title");
     if (!steps.some(s => s.changed !== undefined)) err("change", "no step has `changed` lines: which cards does the change touch?");
+    const own = steps.filter(s => s.same === undefined).length;
+    if (own > MAX_CHANGE_STEPS) err("steps", `${own} steps with lines of their own; a change trace holds at most ${MAX_CHANGE_STEPS}. A step another trace already shows is one line: \`same\``);
   } else if (t.change !== undefined) warn("change", "only shown in a trace of kind change");
   return { errors, warnings, spans };
 }
@@ -238,7 +269,8 @@ export function render(t, { spans, repo, mdDir, source }) {
   const emphasised = new Set([...steps.filter(s => s.mark === "cause" || s.mark === "key").map(s => s.n), ...(t.together?.steps ?? [])]);
   const lostAfter = t.stopped?.after;
   const nextOf = s => (s.next ?? (s.n < steps.length && s.n !== lostAfter ? [s.n + 1] : [])).map(x => Array.isArray(x) ? x : [x]);
-  const seenText = s => s.seen === "run" ? "confirmed on a running system" : s.outside ? "outside code, not read" : "read from code";
+  const seenText = s => s.same ? "shown in another trace" : s.seen === "run" ? "confirmed on a running system" : s.outside ? "outside code, not read" : "read from code";
+  const sameLink = s => `[${s.same[0]}, step ${s.same[1]}](${encodeURI(s.same[0])}.md#step-${s.same[1]})`;
   const sections = [];   // [title, lines]: the "Jump to" line is made from the titles
   const section = (title, lines) => sections.push([title, lines]);
 
@@ -253,7 +285,9 @@ export function render(t, { spans, repo, mdDir, source }) {
     for (const s of mine) {
       const what = (emphasised.has(s.n) ? bold(s.what) : s.what) + (s.mark === "guard" ? (t.kind === "bug" ? " *(a check that should catch it)*" : " *(a check)*") : "");
       const span = spans.get(s.n);
-      const where = s.where ? link(span.path, span.first, span.last) : `${s.outside.name}, outside this repository. Our nearest line: ${link(span.path, span.first)}`;
+      const where = s.where ? link(span.path, span.first, span.last)
+        : s.same ? `Shown in ${sameLink(s)}: ${link(span.path, span.first, span.last)}`
+        : `${s.outside.name}, outside this repository. Our nearest line: ${link(span.path, span.first)}`;
       tables.push(`| ${stepLink(s.n)} | ${cell(what)} | ${cell(where)} |`);
     }
     if (p.note) tables.push("", p.note);
@@ -290,7 +324,9 @@ export function render(t, { spans, repo, mdDir, source }) {
     for (const s of mine) {
       const span = spans.get(s.n), seen = seenText(s);
       cards.push("", `<a id="step-${s.n}"></a>`, `#### ${s.n} · ${s.title ?? firstSentence(s.what)} · ${laneLabel[s.lane]}`);
-      if (s.outside) {
+      if (s.same) {
+        cards.push(`Shown in ${sameLink(s)}, with a note on each line: ${link(span.path, span.first, span.last)}`);
+      } else if (s.outside) {
         cards.push(`*Outside this repository: ${s.outside.name}.* Our nearest line: ${link(span.path, span.first)} · ${seen}`);
         if (s.outside.what) cards.push("", s.outside.what);
       } else {
@@ -315,14 +351,20 @@ export function render(t, { spans, repo, mdDir, source }) {
   if (t.say) section("Say it in an interview", [t.say.join(" ")]);
 
   const count = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`, tally = text => steps.filter(s => seenText(s) === text).length;
-  const run = tally("confirmed on a running system"), read = tally("read from code"), out = tally("outside code, not read");
-  const how = (read === steps.length ? `${count}, all read from code` : run === steps.length ? `${count}, all confirmed on a running system`
-    : `${count}: ${andList([read && `${read} read from code`, out && `${out} outside the repository (not read)`, run && `${run} confirmed on a running system`].filter(Boolean))}`)
-    + (run ? "" : ". None was confirmed on a running system") + (t.stopped ? `. The path is lost after step ${stepLink(lostAfter)}` : "");
+  const ran = tally("confirmed on a running system"), read = tally("read from code"), out = tally("outside code, not read"), shown = tally("shown in another trace");
+  const how = (read === steps.length ? `${count}, all read from code` : ran === steps.length ? `${count}, all confirmed on a running system`
+    : `${count}: ${andList([read && `${read} read from code`, out && `${out} outside the repository (not read)`, shown && `${shown} shown in another trace`, ran && `${ran} confirmed on a running system`].filter(Boolean))}`)
+    + (ran ? "" : `. None was confirmed on a running system`) + (t.stopped ? `. The path is lost after step ${stepLink(lostAfter)}` : "");
+  const others = [...new Set(steps.filter(s => s.same).map(s => s.same[0]))];
+  const buildsOn = others.map(id => {
+    const ns = steps.filter(s => s.same?.[0] === id).map(s => stepLink(s.n));
+    return `[${id}](${encodeURI(id)}.md) (${ns.length > 1 ? "steps" : "step"} ${andList(ns)})`;
+  });
   return [
     `<!-- Generated by trace-build.mjs from ${source}. Change the data and rebuild; edits here are overwritten. -->`, "",
-    `# ${t.question}`, "", `**Answer.** ${t.answer}`, "",
+    `# ${t.question}`, "", runLine(t.run), "", `**Answer.** ${t.answer}`, "",
     `Read at ${t.commit === "uncommitted" ? "an uncommitted working tree" : `commit \`${t.commit}\``}. ${how}.`, "",
+    ...(buildsOn.length ? [`**Builds on** ${andList(buildsOn)}: read ${others.length > 1 ? "those" : "that"} first for the lines of those steps.`, ""] : []),
     `**Jump to:** ${sections.map(([title]) => `[${title}](#${slug(title)})`).join(" · ")}`,
     ...sections.flatMap(([title, lines]) => ["", `## ${title}`, "", ...lines]), "",
   ].join("\n");
@@ -343,13 +385,72 @@ function code(span, changed) {
   }), LANG[extname(span.path).slice(1).toLowerCase()] ?? "text");
 }
 
-// ---- the folder's index: every trace in the project, one row each
+// The page's first line says whether the trace's command was run, and how it went. A trace nobody ran says so.
+const at = run => run.at === "uncommitted" ? "on an uncommitted working tree" : `at commit \`${run.at}\``;
+const sentence = s => /[.!?]$/.test(s) ? s : `${s}.`;
+function runLine(run) {
+  if (!obj(run) || !str(run.command)) return "**Not run.** This trace names no command that walks its path.";
+  const lower = s => /^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+  const shows = str(run.shows) ? ` ${run.result === "passed" ? "A pass shows" : "A pass would show"} that ${lower(sentence(run.shows))}` : "";
+  if (run.result === "passed") return `**Run: passed** ${at(run)}, ${run.on}. Command: \`${run.command}\`.${shows}`;
+  if (run.result === "failed") return `**Run: failed** ${at(run)}, ${run.on}. Command: \`${run.command}\`.${shows}`;
+  return `**Not run yet.** Command: \`${run.command}\`.${shows}`;
+}
+
+// ---- the reading order: the spine first, then each trace after every trace it links to, by name otherwise
+const linksOf = t => (Array.isArray(t.steps) ? t.steps : []).map(s => obj(s) && Array.isArray(s.same) ? s.same[0] : null).filter(str);
+export function tourOrder(traces) {
+  const byId = new Map(traces.map(t => [t.id, t])), warnings = [], order = [], placed = new Set();
+  const rest = [...traces].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const spines = rest.filter(t => t.spine === true);
+  if (spines.length > 1) warnings.push(`${andList(spines.map(t => t.id))} are all marked spine; ${spines[0].id} is read first`);
+  const place = t => { order.push(t); placed.add(t.id); };
+  if (spines.length) {
+    place(spines[0]);
+    if (linksOf(spines[0]).length) warnings.push(`the spine, ${spines[0].id}, links to other traces; the trace read first shows its own lines`);
+  }
+  while (order.length < rest.length) {
+    const next = rest.find(t => !placed.has(t.id) && linksOf(t).every(id => placed.has(id) || !byId.has(id)));
+    if (next) { place(next); continue; }
+    const left = rest.filter(t => !placed.has(t.id));
+    warnings.push(`${andList(left.map(t => t.id))} link to each other in a circle, so they are listed by name`);
+    left.forEach(place);
+  }
+  return { order, warnings };
+}
+
+// ---- the folder's index: every trace in the project, in the order to read them
 export const INDEX_MARK = "<!-- Generated by trace-build.mjs: the list of traces in this folder. -->";
 export function renderIndex(traces) {
+  const { order } = tourOrder(traces);
+  const steps = t => { const shown = linksOf(t).length; return shown ? `${t.steps.length - shown} new, ${shown} shown earlier` : `${t.steps.length}`; };
+  const ran = t => !obj(t.run) || !str(t.run.command) ? "no command" : t.run.result === "passed" ? `passed ${at(t.run)}`
+    : t.run.result === "failed" ? `**failed** ${at(t.run)}` : "not run";
   return [INDEX_MARK, "", "# Traces", "",
-    "Each page follows one request through the code to answer one question: the steps in order, the exact lines, and what",
-    "each line does. `/pipeline:trace` writes the `.trace.json` beside each page; `trace-build.mjs` writes the page from it.", "",
-    "| Trace | Kind | Answer | Steps | Read at |", "|---|---|---|---|---|",
-    ...traces.map(t => `| [${cell(t.question)}](${t.id}.md) | ${t.kind} | ${cell(/[.!?]$/.test(firstSentence(String(t.answer))) ? firstSentence(String(t.answer)) : `${firstSentence(String(t.answer))}.`)} | ${t.steps.length} | ${t.commit === "uncommitted" ? "uncommitted" : `\`${t.commit}\``} |`), "",
+    "Read them in this order. Each page follows one request through the code to answer one question: the steps in order,",
+    "the exact lines, and what each line does. A step that an earlier page shows is one line with a link to it, so each",
+    "page after the first shows only what it adds.", "",
+    "`/pipeline:trace run` runs every trace's command and records how it went; `/pipeline:trace tour` rebuilds this order",
+    "after new traces arrive. `/pipeline:trace` writes the `.trace.json` beside each page; `trace-build.mjs` writes the page.", "",
+    "| # | Trace | Kind | Steps | Run | Answer |", "|---|---|---|---|---|---|",
+    ...order.map((t, i) => `| ${i + 1} | [${cell(t.question)}](${encodeURI(t.id)}.md)${t.spine === true && i === 0 ? " · **read first**" : ""} | ${t.kind} | ${steps(t)} | ${ran(t)} | ${cell(sentence(firstSentence(String(t.answer))))} |`), "",
   ].join("\n");
+}
+
+// ---- repeats: a step whose lines a trace earlier in the reading order already shows. `/pipeline:trace tour` turns
+// these into `same` links. A step with `changed` lines stays: a change trace shows the lines it changes.
+export function repeats(traces) {
+  const { order } = tourOrder(traces), found = [], shownBefore = [];
+  for (const t of order) {
+    const mine = (Array.isArray(t.steps) ? t.steps : []).filter(s => obj(s) && Array.isArray(s.where));
+    const shows = [];   // this trace's steps that stay: a later repeat links to one of them, never to a repeat
+    for (const s of mine) {
+      const [path, first, last = first] = s.where;
+      const hit = s.changed === undefined && shownBefore.find(o => o.path === path && o.first <= last && first <= o.last);
+      if (hit) found.push({ id: t.id, n: s.n, where: `${path}:${first}${last > first ? `-${last}` : ""}`, also: `${hit.id} step ${hit.n} (${hit.first}${hit.last > hit.first ? `-${hit.last}` : ""})`, same: [hit.id, hit.n] });
+      else shows.push({ id: t.id, n: s.n, path, first, last });
+    }
+    shownBefore.push(...shows);
+  }
+  return found;
 }

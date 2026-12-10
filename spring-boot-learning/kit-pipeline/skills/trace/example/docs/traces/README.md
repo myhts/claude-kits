@@ -2,9 +2,14 @@
 
 # Traces
 
-Each page follows one request through the code to answer one question: the steps in order, the exact lines, and what
-each line does. `/pipeline:trace` writes the `.trace.json` beside each page; `trace-build.mjs` writes the page from it.
+Read them in this order. Each page follows one request through the code to answer one question: the steps in order,
+the exact lines, and what each line does. A step that an earlier page shows is one line with a link to it, so each
+page after the first shows only what it adds.
 
-| Trace | Kind | Answer | Steps | Read at |
-|---|---|---|---|---|
-| [Why does a retry create a second order?](retry-second-order.md) | bug | A retry carries the same `Idempotency-Key`, but the API makes a new order id for every request. | 8 | `3f2a9c1` |
+`/pipeline:trace run` runs every trace's command and records how it went; `/pipeline:trace tour` rebuilds this order
+after new traces arrive. `/pipeline:trace` writes the `.trace.json` beside each page; `trace-build.mjs` writes the page.
+
+| # | Trace | Kind | Steps | Run | Answer |
+|---|---|---|---|---|---|
+| 1 | [Why does a retry create a second order?](retry-second-order.md) · **read first** | bug | 8 | not run | A retry carries the same `Idempotency-Key`, but the API makes a new order id for every request. |
+| 2 | [What path does PR 30, a limit on orders per customer, sit on?](limit-orders-per-customer.md) | change | 3 new, 3 shown earlier | not run | Every `POST /orders` now asks `allow` first. |
