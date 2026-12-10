@@ -1,6 +1,6 @@
 ---
 name: human-review
-description: "Walk the human through a pull request before they merge it: a plain-words walkthrough of every changed file, then questions sized by the PR's merge danger, each answer checked against the code, then a review record tied to the head commit. Never merges."
+description: "Walk the human through a pull request before they merge it: the PR's trace or a plain-words walkthrough of every changed file, then questions sized by the PR's merge danger, each answer checked against the code, then a review record tied to the head commit. Never merges."
 disable-model-invocation: true
 ---
 
@@ -17,6 +17,8 @@ the builder's reasoning in view. Carry on if the human says so.
 - The ticket and spec it closes (for a slice of a small project: that slice and its rows in `docs/scope.md`), the
   reviewer summary and judgement calls `/implement` posted, and `docs/agents/stack.md` (build mode, migration tool).
 - `GLOSSARY.md` and the ADRs in the touched area, so every question uses the project's words.
+- The PR's **trace**, when the body has a `Trace:` line: `docs/traces/<id>.md`, on the PR's branch when traces are
+  committed, or in this checkout's `docs/traces/` when they are local.
 
 Done when you can state, in one line, what the PR changes and why.
 
@@ -38,19 +40,28 @@ the human in one line whether this is code they want to go through closely.
 | One-way door, or a large blast radius | **Full** |
 | Changes the checks themselves: `.github/workflows/`, or the hooks and settings in `.claude/` (green checks can't vouch for a PR that changes them) | **Full** |
 | Built in `learn` or `build-with-me`: code the human chose to write or to follow block by block | **Full** |
-| Two-way door with a small blast radius, built in `deliver` | **Quick** |
+| Two-way door with a small blast radius, built in `deliver` | **Quick**: about ten minutes |
 
-State the depth and the reason in one line. The human can ask for the other depth; the record then says they chose
+State the depth and the reason in one line, and for a quick review the time it should take. The human can ask for the other depth; the record then says they chose
 it.
 
 ## 3. Show what changed
 
-**Start with a walkthrough, at every depth.** The human may not have watched this change being built. Tell it so they
+**Quick, with a trace.** The trace is the walkthrough; don't write another. Show its answer, "The path in N
+sentences", its step table and "What the change touches", and name the page for the cards. Then run its `run`
+command once in a checkout of the head commit (the ticket's worktree, or a new one) and show whether it passed. That
+replaces the evidence check below. Go on to step 4.
+
+A question about how the whole project works, rather than this change, gets a pointer to `docs/traces/README.md`,
+the traces in reading order, and `/pipeline:trace tour` when that order is out of date. It doesn't make the review
+longer.
+
+**Otherwise, start with a walkthrough.** The human may not have watched this change being built. Tell it so they
 can follow it without opening the diff:
 
 1. **The goal**, in one or two sentences: what the PR is for.
-2. **Every changed file, in the order the change works**, not the order of the diff: the code that does the job
-   first, then its tests, then config, CI and docs. Put the files under two or three plain headings. For each file,
+2. **Every changed file, in the order the change works** (the trace's step order, when the PR has one), not the
+   order of the diff: the code that does the job first, then its tests, then config, CI and docs. Put the files under two or three plain headings. For each file,
    give its path and one or two sentences: what it does, and why this change needs it. Files that changed for the
    same small reason share a line. Lockfiles, snapshots and generated code get one line together.
 3. **What the tests prove**, as a short table: the situation, and the result the tests expect.
@@ -126,6 +137,7 @@ Draft the record, show it, and post it as a PR comment only after the human conf
 ## Human review record
 
 **Depth:** quick | full: <reason> · **Head:** <short sha>
+**Trace:** <id>: its command passed | failed at <short sha> · or "none"
 
 | Question | Answer, in short | Check |
 |---|---|---|

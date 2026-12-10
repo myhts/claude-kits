@@ -76,10 +76,10 @@ For **small**, ask only these, then follow "The small size" below in place of st
 
 Everything else takes its default without a question, and the card says how to change each: build mode `deliver`,
 a PR budget of 400 lines, `code-reviewer` on Sonnet at high effort with the other reviewers on the session's model,
-no CI checks, no tracker or domain docs.
+traces `local`, no CI checks, no tracker or domain docs.
 
 For **full**, ask all seven. When the work answers a source document, ask for it too: it goes into the card and the
-Pipeline block.
+Pipeline block. Traces are `committed` without a question; the card says how to change it.
 
 1. **Pack**: the detected one. If it's `none`, say what that means: every stage, agent and the merge guard work the
    same; what's missing is stack knowledge. There's no review checklist (offer to put the stack's main rules into
@@ -121,7 +121,9 @@ everything you weren't asked to change as it was.
   `spring@kits: .claude/skills/build-templates/`. Anyone reading the card finds the plugin's folder with
   `claude plugin list --json` (its `installPath`). Fill "Size" and its source. Fill the "Review models" table from question 6 and keep its
   three notes. Fill the "Protected paths" list from question 7, one entry a line with what it holds, and keep its
-  notes.
+  notes. Fill "Traces": `local` for the small size, `committed` for the full one.
+- **`.gitignore`:** when traces are `local`, add `docs/traces/` to it, with a comment line saying why: "traces stay on
+  this machine (docs/agents/stack.md, Traces)".
 - **Protected paths:** run `bash "${CLAUDE_SKILL_DIR}/protected-paths.sh" <entry>...` with the entries from question
   7, and show what it printed. It writes a rule for each into `.claude/settings.json`, only adds, and leaves every
   other setting as it was. If the human wants nothing protected, skip it and write "none" in the card.
@@ -149,8 +151,8 @@ once or is marked "not set up yet".
 
 In place of steps 3 to 5. List the files first and wait for an OK, as in step 3.
 
-**Write** the stack card (as in step 3, with "Size" set to small and its source), the small Pipeline block from
-`claude-md-blocks.md` (no "Agent skills" block), and the plugins. Run the protected-paths script when question 7 was
+**Write** the stack card (as in step 3, with "Size" set to small and its source), the `.gitignore` line for local
+traces, the small Pipeline block from `claude-md-blocks.md` (no "Agent skills" block), and the plugins. Run the protected-paths script when question 7 was
 asked. **Don't write** the tracker and domain docs, `CODING_STANDARDS.md`, the workflows, the labels or the ruleset:
 `/pipeline:setup-project size` adds them if the project grows.
 

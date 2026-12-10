@@ -1,6 +1,6 @@
 ---
 name: trace
-description: "Follow one request through the code to answer one question, a ticket or a pull request: the steps in order, the exact lines, what each line does and what it hands to the next step. Writes docs/traces/ and changes no code."
+description: "Follow one request through the code to answer one question, a ticket or a pull request: the steps in order, the exact lines, what each line does and what it hands to the next step, and one command that walks the path. Also runs the traces' commands (run) and puts the traces in reading order (tour). Writes docs/traces/ and changes no code."
 disable-model-invocation: true
 ---
 
@@ -12,8 +12,8 @@ in it against the repository and writes the page, `docs/traces/<id>.md`, and the
 |---|---|
 | `reference/trace-format.md` | the data format and what the tool refuses. **Read it before writing data** |
 | `example/docs/traces/` | one complete trace, and the page it becomes |
-| `tools/trace-build.mjs` | data → page. Needs Node 22 or newer; if Node is missing, say so and ask before installing |
-| `tools/trace-check.mjs` | which steps of which traces no longer match the code |
+| `tools/trace-build.mjs` | data → page; `--run` runs each trace's command first. Needs Node 22 or newer; if Node is missing, say so and ask before installing |
+| `tools/trace-check.mjs` | which steps of which traces no longer match the code; `--repeats`, which steps an earlier trace already shows |
 
 A trace is trusted because every step in it was **found**: each hop comes from a reference you can point at, each
 line number is checked by the tool, and a step says whether it was read in the code or seen on a running system.
@@ -31,8 +31,10 @@ The argument decides the trace's `kind`:
 | a question about something going wrong ("why does a retry create a second order?") | `bug` | the request that goes wrong |
 | any other question ("how does a statement get its status?") | `how` | the request that shows it |
 | a ticket (`#12`) | `bug` when it reports wrong behaviour, otherwise `how` | fetch it with the commands in `docs/agents/issue-tracker.md`; trace the request the ticket is about |
-| a pull request (`PR 31`) | `change` | read its diff with `gh pr diff`; trace the request that runs through the changed lines |
+| a pull request (`PR 31`) | `change` | read its diff with `gh pr diff`; trace the request that runs through the changed lines, in at most 8 steps of its own |
 | `check` | none | run `tools/trace-check.mjs`, report what it lists, and offer to refresh those traces. Stop there |
+| `run`, or `run <id>` | none | see [Run](#run). Stop there |
+| `tour` | none | see [Tour](#tour). Stop there |
 | nothing | ask | list the project's entry points (routes, message consumers, scheduled jobs, commands, pages) beside the traces `docs/traces/README.md` already holds, and ask which to trace. Several chosen: trace them one at a time, each built before the next starts |
 
 Find the entry point the request starts from: an endpoint, a message, a job, a command, a click on a page. Say back
@@ -42,6 +44,9 @@ equally.
 
 When `docs/traces/` already has a trace for this question, refresh that one: run `trace-check.mjs`, read again the
 steps it lists, and correct the data.
+
+Read `docs/traces/README.md` when it exists: it lists the traces already written, in the order to read them. A step
+whose lines one of them already shows becomes a link to that step (step 4).
 
 ## 2. Use the project's words
 
@@ -80,7 +85,10 @@ where the path was lost.
 
 ## 4. Keep what answers the question
 
-- **At most 20 steps.** Keep the steps that bear on the question; name what you dropped in one line, `leftOut`.
+- **At most 20 steps, and 8 of its own in a `change` trace.** Keep the steps that bear on the question; name what you
+  dropped in one line, `leftOut`.
+- **Link, don't repeat.** A step whose lines an earlier trace already shows is `same`, a link to that trace's step,
+  unless this question needs a note that trace doesn't give. A step with `changed` lines always shows them.
 - **Group the steps into parts by who is acting:** "The API accepts the order", "The worker charges the card". Give
   each part the time scale it runs on when the code shows it (milliseconds, seconds, minutes).
 - **Mark few steps.** In a `bug` trace, `cause` marks the steps that make it go wrong and `guard` a check on the
@@ -108,6 +116,10 @@ joined by hyphens. `commit` is `git rev-parse --short HEAD`.
   | `how` | `watch` on each part: a request to send, a log line, a query or a test that shows it, built from commands the project already has (the stack card, its scripts) · `stop` on the steps worth a breakpoint |
   | `change` | `change.what` · `changed` and `before` on each step the pull request touches |
 
+- **`run`:** one command that walks this path, runs on its own and exits: the narrowest test command on the stack
+  card, named down to the test that goes through these steps. `shows` says in one sentence what a pass shows. When no
+  test walks the path, say so in the reply, leave `run` out, and the page says it names no command. Never write
+  `result`, `at` or `on`: the build writes them when it runs the command.
 - **`check`:** three to five questions the page answers, each with the steps that answer it.
 - **`say`:** two or three sentences, each short enough to say in one breath. Write it when the stack card's build
   mode is `learn` or `build-with-me`, and when the human asked for interview preparation.
@@ -130,8 +142,12 @@ stays `read`. Stop everything you started.
 From the repository root:
 
 ```
-node "${CLAUDE_SKILL_DIR}/tools/trace-build.mjs" docs/traces/<id>.trace.json
+node "${CLAUDE_SKILL_DIR}/tools/trace-build.mjs" docs/traces/<id>.trace.json --run
 ```
+
+`--run` runs the trace's command and records the result. A failed run is a finding, not something to hide: when the
+command was wrong (a test name misspelt), correct it and build again; when the code fails it, say so in the reply
+with the output the build printed. This skill never changes code to make a run pass.
 
 Fix every error it reports and settle every warning: correct the data, or know why the warning does not apply. When
 it says a step's lines changed after the step was written, read those lines again, correct the step, then build
@@ -152,13 +168,46 @@ In a few lines:
 
 - the answer;
 - the two files to open: `docs/traces/<id>.md`, and `docs/traces/README.md` for every trace in the project;
-- how many steps were confirmed on a run and how many were read;
+- how the command's run went, and how many steps were confirmed on a run and how many were read;
 - where the trace stopped or what it left out, if anything;
 - anything in the code that looks wrong, with its step number. Report it; the human decides what to change;
-- that the files are uncommitted, and that they go in through a pull request like any small change;
+- where the files stay. When the stack card's `Traces` line says `local`, `docs/traces/` is git-ignored and they
+  stay on this machine. Otherwise they are uncommitted, and they go in through a pull request like any small change;
 - the next command: `/pipeline:diagnosing-bugs` for a bug nobody has reproduced yet, `/pipeline:to-tickets` for a
   fix, `/pipeline:implement <ticket>` when the ticket exists, `/pipeline:grill-with-docs` when the trace found
   something that is missing and not merely wrong, `/pipeline:trace` with the next question otherwise.
+
+## Run
+
+`/pipeline:trace run` runs every trace's command; `run <id>` runs one. List the commands first, in one short table.
+Then, from the repository root:
+
+```
+node "${CLAUDE_SKILL_DIR}/tools/trace-build.mjs" docs/traces --run
+```
+
+(or `docs/traces/<id>.trace.json --run` for one). A trace whose lines changed under it is not run: the build reports
+it, and the reply offers `/pipeline:trace check`. Reply with a table: trace, command, passed or failed, and for a
+failure the lines of output the build printed. The pages and `README.md` now show each result on their first line.
+
+## Tour
+
+`/pipeline:trace tour` puts the folder's traces in the order to read them, so that each page after the first shows
+only what it adds.
+
+1. **The spine.** Choose the trace to read first: the request most of the others pass through, usually the main
+   read of the main screen or endpoint. Set `"spine": true` on it, and remove it from any other. When two fit
+   equally, ask in one line.
+2. **The repeats.** Build the folder once, then run `node "${CLAUDE_SKILL_DIR}/tools/trace-check.mjs" --repeats`. It
+   lists each step whose lines a trace earlier in the order already shows. For each, read both steps. Make the later
+   one `same`, a link, unless its notes give this trace's question something the earlier step doesn't. Keep its
+   `what`, `passes` and `next`; drop its `where`, `notes`, `stop` and `hash`.
+3. **Build** the folder with `trace-build.mjs docs/traces`, fix what it reports, and read the README's order once from
+   the top: each trace should make sense after the ones before it.
+
+Reply with the order, how many steps became links, and the pages' total lines before and after (`wc -l
+docs/traces/*.md`). Steps whose lines changed under them are not rewritten here: list them and offer
+`/pipeline:trace check`.
 
 ## What this skill touches
 

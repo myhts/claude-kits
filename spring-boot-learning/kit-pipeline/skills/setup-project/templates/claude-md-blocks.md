@@ -26,6 +26,8 @@ Stack, commands and build mode: `docs/agents/stack.md`. Choose the path by size:
 - **Anything bigger:** `/grill-with-docs` first; for an event-driven domain it also loads `event-storming`.
 - **Bigger than one session, or foggy:** `/wayfinder`, then `/to-spec` and `/to-tickets`.
 - **Each ticket:** `/implement <ticket>`. **Each PR:** `/human-review <PR>`, then the human merges.
+- **Traces:** a PR built in deliver mode comes with a short trace in `docs/traces/`, its command already run. Read
+  them in the order `docs/traces/README.md` gives; `/pipeline:trace run` runs them all again.
 - **Between phases:** continue if the next phase needs this one's reasoning; otherwise clear, hand off, use a subagent
   or compact, in that order. End each phase by naming the next command, and whether to `/clear` first.
 - **The source:** <keep this line only when the stack card names a source> the work answers `<source>`. Every user
@@ -43,6 +45,8 @@ Stack, commands, size and build mode: `docs/agents/stack.md`. This project is **
 - **Scope:** build only what has a row on the scope page. Anything else, however sensible, is proposed as a line
   under "Not built" and stays out until the human moves it.
 - **Each slice:** `/implement scope`. **Each PR:** `/human-review <PR>`, then the human merges.
+- **Traces:** a PR built in deliver mode comes with a short trace in `docs/traces/`, its command already run. Read
+  them in the order `docs/traces/README.md` gives; `/pipeline:trace run` runs them all again.
 - **Tiny change** (one idea, easy to redo): make it, then open a PR.
 - **Not used here:** `/grill-with-docs`, `/to-spec` and `/to-tickets`. They belong to the full size;
   `/setup-project size` switches.

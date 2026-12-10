@@ -1,0 +1,110 @@
+{
+  "id": "limit-orders-per-customer",
+  "question": "What path does PR 30, a limit on orders per customer, sit on?",
+  "kind": "change",
+  "commit": "3f2a9c1",
+  "answer": "Every `POST /orders` now asks `allow` first. It counts the customer's orders in the current minute in Redis; past 20, the API answers `429` before an order id is made.",
+  "path": [
+    "A client sends `POST /orders` with its customer id in a header.",
+    "The API asks the rate limit whether this customer may order now.",
+    "The rate limit adds one to the customer's counter for this minute.",
+    "Over 20, the API answers `429`, and no order is made.",
+    "Within the limit, the order goes on as before: an order id, a saved order, a queued job."
+  ],
+  "run": {
+    "command": "npx vitest run src/orders/rateLimit.test.ts",
+    "shows": "The 21st order from one customer in one minute is answered `429`, and the first of the next minute is accepted"
+  },
+  "lanes": [
+    { "id": "api", "label": "API" },
+    { "id": "redis", "label": "Redis" },
+    { "id": "data", "label": "Database" }
+  ],
+  "parts": [
+    { "id": "p1", "title": "The API asks the rate limit", "time": "milliseconds" },
+    { "id": "p2", "title": "Within the limit, the order goes on as before", "time": "milliseconds" }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "part": "p1",
+      "lane": "api",
+      "what": "The request arrives at `create`, and `allow` is asked first, with the customer's id",
+      "where": ["src/orders/OrderController.ts", 10, 12],
+      "notes": {
+        "10": "`POST /orders` lands here",
+        "11": "The customer is named by a header; a request without one counts against the empty id",
+        "12": "Asked before anything else, so a refused order costs no id, no row and no job"
+      },
+      "passes": "`customerId`",
+      "changed": [11, 12],
+      "before": "`create` went straight to the idempotency key; nothing counted a customer's orders.",
+      "hash": "393d11e5c07f",
+      "title": "The request asks `allow` first"
+    },
+    {
+      "n": 2,
+      "part": "p1",
+      "lane": "redis",
+      "what": "The customer's counter for this minute goes up by one. The first order of a minute sets it to expire",
+      "title": "The counter for this minute goes up by one",
+      "where": ["src/orders/rateLimit.ts", 7, 11],
+      "notes": {
+        "8": "One key per customer and minute, so a new minute starts a new count",
+        "9": "Adds one and reads the count in one step, so two orders at once can't both read 20",
+        "10": "Only the first order of the minute sets the expiry: the key is gone when its minute is",
+        "11": "Up to 20 is allowed; the 21st is not"
+      },
+      "passes": "`true` up to the 20th order of the minute, then `false`",
+      "mark": "key",
+      "changed": [7, 8, 9, 10, 11],
+      "before": "There was no rate limit.",
+      "next": [[3, "over the limit"], [4, "within it"]],
+      "hash": "467e1e704382"
+    },
+    {
+      "n": 3,
+      "part": "p1",
+      "lane": "api",
+      "what": "Over the limit, the API answers `429` with `Retry-After: 60`. No order is made",
+      "where": ["src/orders/OrderController.ts", 13, 13],
+      "notes": { "13": "Ends the request: no order id, no row and no job for this order" },
+      "mark": "key",
+      "changed": [13],
+      "next": [],
+      "hash": "694474efaf21"
+    },
+    {
+      "n": 4,
+      "part": "p2",
+      "lane": "api",
+      "what": "Within the limit, the order id is made as before",
+      "same": ["retry-second-order", 2]
+    },
+    {
+      "n": 5,
+      "part": "p2",
+      "lane": "data",
+      "what": "The order is saved as `PENDING`",
+      "same": ["retry-second-order", 3]
+    },
+    {
+      "n": 6,
+      "part": "p2",
+      "lane": "api",
+      "what": "A job is queued, and the client gets `202`",
+      "same": ["retry-second-order", 4]
+    }
+  ],
+  "together": {
+    "steps": [2, 3],
+    "why": "Step 2 decides and step 3 acts on it: the count is raised and read in one step, and a refusal ends the request before step 4 makes an order id."
+  },
+  "change": { "what": "PR 30: a customer may place at most 20 orders a minute" },
+  "check": [
+    ["What does the 21st order in a minute get back?", [2, 3]],
+    ["Can two orders sent at the same moment both be the 20th?", [2]],
+    ["Is an order id made for a refused order?", [1, 3]]
+  ],
+  "leftOut": "The worker and the payment partner: the change stops an order before either sees it."
+}
