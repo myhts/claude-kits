@@ -1,6 +1,6 @@
 ---
 name: setup-project
-description: "Set up a repository for the delivery pipeline: stack card, tracker and domain docs, coding standards, CLAUDE.md pointers, the pack plugin, labels, PR checks, and a GitHub ruleset that protects main. Run once per repo, before the other pipeline skills; with the argument protect, it only adds or updates the protection; with review-models, it only asks which model each reviewer runs on; with protected-paths, it only asks which files and folders Claude must not read."
+description: "Set up a repository for the delivery pipeline: stack card, tracker and domain docs, coding standards, CLAUDE.md pointers, the pack plugin, labels, PR checks, and a GitHub ruleset that protects main. Run once per repo, before the other pipeline skills; with the argument protect, it only adds or updates the protection; with review-models, it only asks which model each reviewer runs on; with protected-paths, it only asks which files and folders Claude must not read; with size, it only asks whether the project is small or full; with scope and a source document, it only drafts the one-page plan of a small project."
 disable-model-invocation: true
 ---
 
@@ -17,12 +17,20 @@ With the argument `protected-paths`, do only step 1's last bullet and question 7
 the human's entries, show what it printed, and bring the card's "Protected paths" section in line (add the section
 from the template if the card has none).
 
+With the argument `size`, ask only the size question of step 2 and write the answer into the card's "Size" section
+(add the section from the template if the card has none). Going from small to full, carry on with steps 2 to 5 for
+what the small size left out. Going from full to small, rewrite the Pipeline block and draft the scope page; delete
+nothing.
+
+With the argument `scope <source>`, do only "The scope page" below. If `docs/scope.md` still has unticked slices,
+ask whether the new work replaces them or joins them. A page with every slice ticked is replaced: git keeps it.
+
 **A fresh session.** If this conversation already holds other work (the explorer, say), mention it in one line and
 suggest `/clear`, then the same command again: the setup reads the repository, not the conversation. Carry on if the
 human says so.
 
 Files this skill fills in live beside it: [templates/stack.md](templates/stack.md),
-[templates/CODING_STANDARDS.md](templates/CODING_STANDARDS.md), [templates/claude-md-blocks.md](templates/claude-md-blocks.md)
+[templates/scope.md](templates/scope.md), [templates/CODING_STANDARDS.md](templates/CODING_STANDARDS.md), [templates/claude-md-blocks.md](templates/claude-md-blocks.md)
 and [templates/github/](templates/github/). The tracker and domain doc templates come from the upstream skills:
 `${CLAUDE_PLUGIN_ROOT}/upstream/setup-matt-pocock-skills/issue-tracker-github.md` and `domain.md` in the same folder.
 
@@ -52,6 +60,27 @@ Done when every bullet has an answer or a "not present".
 Present the findings, then ask the open questions together, each with your recommended answer. A "yes" accepts the
 recommendation.
 
+**First, the size.** It decides what else is asked and written. Still ask in one round: put the size and the
+questions of the size you recommend together, and ask the rest only if the human picks the other size.
+
+- **small:** hours to a couple of days, one person, and one source document that says what to build: a brief, a
+  task, a page. Recommend it when such a document exists and the work fits about 12 requirements.
+- **full:** a product, or work with no source document. Recommend it otherwise. It is the path below, unchanged.
+
+For **small**, ask only these, then follow "The small size" below in place of steps 3 to 5:
+
+- question 1, the pack;
+- the **source**: a path or a link;
+- the **budget**: time on the clock, such as "3 hours" or "2 days", or none;
+- question 7, only when `--suggest` printed something.
+
+Everything else takes its default without a question, and the card says how to change each: build mode `deliver`,
+a PR budget of 400 lines, `code-reviewer` on Sonnet at high effort with the other reviewers on the session's model,
+no CI checks, no tracker or domain docs.
+
+For **full**, ask all seven. When the work answers a source document, ask for it too: it goes into the card and the
+Pipeline block.
+
 1. **Pack**: the detected one. If it's `none`, say what that means: every stage, agent and the merge guard work the
    same; what's missing is stack knowledge. There's no review checklist (offer to put the stack's main rules into
    `CODING_STANDARDS.md` now) and no verified templates (`/deploy` writes from a described shape instead).
@@ -78,7 +107,7 @@ recommendation.
    "What a rule stops" and "What it doesn't stop" notes as they are. Say that this is asked once: the rules go into
    `.claude/settings.json`, the list into the stack card, and the card says how to add to it later.
 
-Done when the user has answered or accepted all seven.
+Done when the user has answered or accepted the size and every question that size asks.
 
 ## 3. Show the plan, then write
 
@@ -90,7 +119,7 @@ everything you weren't asked to change as it was.
   `<plugin>@kits: <path inside the plugin>`. For `spring`, the review checklist is
   `spring@kits: .claude/skills/spring-boot/review-checklist.md` and the templates are
   `spring@kits: .claude/skills/build-templates/`. Anyone reading the card finds the plugin's folder with
-  `claude plugin list --json` (its `installPath`). Fill the "Review models" table from question 6 and keep its
+  `claude plugin list --json` (its `installPath`). Fill "Size" and its source. Fill the "Review models" table from question 6 and keep its
   three notes. Fill the "Protected paths" list from question 7, one entry a line with what it holds, and keep its
   notes.
 - **Protected paths:** run `bash "${CLAUDE_SKILL_DIR}/protected-paths.sh" <entry>...` with the entries from question
@@ -115,6 +144,42 @@ everything you weren't asked to change as it was.
 
 Done when every listed file exists with no `<...>` placeholders left, and each command in the stack card has been run
 once or is marked "not set up yet".
+
+## The small size
+
+In place of steps 3 to 5. List the files first and wait for an OK, as in step 3.
+
+**Write** the stack card (as in step 3, with "Size" set to small and its source), the small Pipeline block from
+`claude-md-blocks.md` (no "Agent skills" block), and the plugins. Run the protected-paths script when question 7 was
+asked. **Don't write** the tracker and domain docs, `CODING_STANDARDS.md`, the workflows, the labels or the ruleset:
+`/pipeline:setup-project size` adds them if the project grows.
+
+### The scope page
+
+Draft `docs/scope.md` from [templates/scope.md](templates/scope.md). The page is the whole plan, so what it leaves
+out is not built.
+
+1. **Read the whole source.** Fetch a link. If any part can't be read, say which part and ask for it; never fill a
+   gap from what such documents usually say.
+2. **What is built:** one row per thing the source asks for, close to its words, in its order. Nothing else gets a
+   row. "Built" is the simplest thing that does it. "Proved by" names a test at the highest seam that can show it;
+   rows may share a test, and what the source calls optional is marked so.
+3. **Decided:** only a question the source leaves open that changes what is built. At most five, each with your
+   recommended answer: the simplest one that meets the source.
+4. **Not built:** every line the source rules out, then everything you were about to add that has no line: sign-in,
+   containers, deployment, a second database, styling past usable, extra error cases. Mark those "not asked".
+5. **Slices:** two to five, in build order. Each is a thin path through every layer that can be shown working on its
+   own, and fits one pull request under the PR budget. Each names its rows, a time target in minutes, the slices it
+   comes `after`, and what it is done when. Project set-up belongs to slice 1. The targets add up to about five
+   sixths of the budget; the rest is for running the whole thing and writing notes. Mark one slice `cut first`: the
+   one the source needs least.
+6. **Is it small?** More than about 12 rows or 5 slices isn't. Say so, and offer the full size or a smaller cut.
+7. **Show the page and wait.** The human cuts and corrects it. On their OK, write `Started` as the time now
+   (`date -u +%Y-%m-%dT%H:%MZ`): the budget counts from there.
+
+**Hand over** in a few lines: the files written, the slices with their targets, how to change the size
+(`/pipeline:setup-project size`), and the next command in a fresh session: the human commits these files, then
+`/pipeline:implement scope`. `/pipeline:next` shows the budget and what is left of it.
 
 ## 4. Hand over
 

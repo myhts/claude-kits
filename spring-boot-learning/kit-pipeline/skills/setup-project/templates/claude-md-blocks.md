@@ -28,3 +28,22 @@ Stack, commands and build mode: `docs/agents/stack.md`. Choose the path by size:
 - **Each ticket:** `/implement <ticket>`. **Each PR:** `/human-review <PR>`, then the human merges.
 - **Between phases:** continue if the next phase needs this one's reasoning; otherwise clear, hand off, use a subagent
   or compact, in that order. End each phase by naming the next command, and whether to `/clear` first.
+- **The source:** <keep this line only when the stack card names a source> the work answers `<source>`. Every user
+  story and acceptance criterion names the line of the source it comes from. Anything else is listed apart, as
+  "beyond the source", for the human to take or leave.
+
+<!-- For the small size, write this Pipeline block in place of the one above, and leave out "Agent skills": a small
+project has no tracker or domain docs. -->
+
+## Pipeline
+
+Stack, commands, size and build mode: `docs/agents/stack.md`. This project is **small**: the plan is one page,
+`docs/scope.md`.
+
+- **Scope:** build only what has a row on the scope page. Anything else, however sensible, is proposed as a line
+  under "Not built" and stays out until the human moves it.
+- **Each slice:** `/implement scope`. **Each PR:** `/human-review <PR>`, then the human merges.
+- **Tiny change** (one idea, easy to redo): make it, then open a PR.
+- **Not used here:** `/grill-with-docs`, `/to-spec` and `/to-tickets`. They belong to the full size;
+  `/setup-project size` switches.
+- **Between phases:** start each command in a fresh session (`/clear`). End each phase by naming the next command.

@@ -1,6 +1,6 @@
 ---
 name: next
-description: "Say where this repository is in the delivery flow and the one thing to do next, from its real state: open PRs and their review records, ready tickets, specs, wayfinder maps, and CI and deploys on main. Changes nothing."
+description: "Say where this repository is in the delivery flow and the one thing to do next, from its real state: open PRs and their review records, ready tickets or slices, specs, wayfinder maps, and CI and deploys on main. In a small project it also shows the budget and how much is left. Changes nothing."
 disable-model-invocation: true
 ---
 
@@ -14,6 +14,7 @@ Run `bash "${CLAUDE_SKILL_DIR}/where.sh"` from the repository. It prints tab-sep
 | Line | Fields |
 |---|---|
 | `REPO` | owner/repo, current branch, build mode |
+| `CLOCK` | a small project only: its budget, the time used since the scope page was agreed, and the slices still open |
 | `WARN` | something it couldn't read |
 | `NEXT` | step, what to type or do, why |
 | `ALSO` | the same, for up to three more open items |
@@ -27,11 +28,12 @@ The script checks from production back to planning, so work in flight finishes b
 5. a PR waiting for review
 6. a PR to fix
 7. work on a branch with no PR
-8. a ready ticket
-9. a delivered spec
-10. a spec with no tickets
-11. an open wayfinder map
-12. otherwise, a new idea
+8. in a small project, a ready slice of `docs/scope.md`, or every slice merged
+9. a ready ticket
+10. a delivered spec
+11. a spec with no tickets
+12. an open wayfinder map
+13. otherwise, a new idea
 
 The first match is NEXT. Two things are only ever an ALSO: merged code that nothing deploys, because not every project
 ships, and a check that PRs run but `main` doesn't require yet, which `/pipeline:setup-project protect` adds.
@@ -45,6 +47,9 @@ Reply in this shape, and no longer:
 
 Plan → Storm → Build → PR → Agents → **Your review** → Merge → Actions → K8s
 
+Budget 3 hours · 1 h 40 used · 1 h 20 left · 2 slices open, about 1 h 30 of work. That doesn't fit: cut slice 3, or
+make a slice smaller.
+
 **Next:** `/pipeline:human-review #57`
 "Reserve a title" has no review record for its head commit 1a2b3c4 yet.
 
@@ -57,6 +62,9 @@ Plan → Storm → Build → PR → Agents → **Your review** → Merge → Act
 - **The strip** uses the short names, with the current step in bold. Leave it out for step 0.
 - Put a command in backticks. A URL or a plain instruction (press Merge, approve production) stays plain text.
 - Leave out "deliver mode" when the mode is `-`. Leave out "Also open" when there are no ALSO lines.
+- Show the CLOCK line as it is, under the strip, and leave the line out when there is none. The time used is time on
+  the clock since the scope page was agreed, breaks included. It warns and never blocks: cutting a slice is the
+  human's call, made by editing `docs/scope.md`.
 - Show each WARN line last, as "Couldn't check: …".
 - When this conversation already holds other work and **Next** is a command, end with: "Type it in a fresh session
   (`/clear` first)."
