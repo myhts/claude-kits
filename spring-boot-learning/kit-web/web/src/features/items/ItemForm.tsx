@@ -2,6 +2,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { ProblemError } from '../../api/client';
 import { useCreateItem } from './api';
+import styles from './ItemForm.module.css';
 
 export function ItemForm() {
   const [name, setName] = useState('');
@@ -16,7 +17,7 @@ export function ItemForm() {
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-label="Add an item">
+    <form className={styles.form} onSubmit={submit} noValidate aria-label="Add an item">
       <label htmlFor={nameId}>Name</label>
       <input
         id={nameId}
@@ -25,7 +26,7 @@ export function ItemForm() {
         aria-invalid={nameError ? true : undefined}
         aria-describedby={nameError ? `${nameId}-error` : undefined}
       />
-      {nameError && <span id={`${nameId}-error`} className="field-error">{nameError}</span>}
+      {nameError && <span id={`${nameId}-error`} className={styles.fieldError}>{nameError}</span>}
       <button type="submit" disabled={create.isPending}>{create.isPending ? 'Adding…' : 'Add'}</button>
       {create.error && <p role="alert">{create.error.message}</p>}
     </form>

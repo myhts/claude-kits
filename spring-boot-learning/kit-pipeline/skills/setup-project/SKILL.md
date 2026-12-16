@@ -127,6 +127,11 @@ everything you weren't asked to change as it was.
 - **Protected paths:** run `bash "${CLAUDE_SKILL_DIR}/protected-paths.sh" <entry>...` with the entries from question
   7, and show what it printed. It writes a rule for each into `.claude/settings.json`, only adds, and leaves every
   other setting as it was. If the human wants nothing protected, skip it and write "none" in the card.
+- **A front end in the repository** (a `package.json` with React, whatever the pack): name
+  `spring-web@kits: .claude/skills/react-frontend/SKILL.md` in the card's review checklist when that plugin is
+  installed. Then add the two size limits from its "One job per component" section to the project's linter config,
+  unless they're there, and run the linter. Code already over a limit: list the files and lines, leave the limits as
+  they are, and propose the split as the first ticket or slice.
 - **`docs/agents/issue-tracker.md`** from the upstream GitHub tracker template, and **`docs/agents/domain.md`** from the
   upstream domain template, set to the chosen layout.
 - **`CODING_STANDARDS.md`** from the template, only if the repo has none.
@@ -151,8 +156,9 @@ once or is marked "not set up yet".
 
 In place of steps 3 to 5. List the files first and wait for an OK, as in step 3.
 
-**Write** the stack card (as in step 3, with "Size" set to small and its source), the `.gitignore` line for local
-traces, the small Pipeline block from `claude-md-blocks.md` (no "Agent skills" block), and the plugins. Run the protected-paths script when question 7 was
+**Write** the stack card (as in step 3, with "Size" set to small and its source), the linter's size limits when there
+is a front end (as in step 3), the `.gitignore` line for local traces, the small Pipeline block from
+`claude-md-blocks.md` (no "Agent skills" block), and the plugins. Run the protected-paths script when question 7 was
 asked. **Don't write** the tracker and domain docs, `CODING_STANDARDS.md`, the workflows, the labels or the ruleset:
 `/pipeline:setup-project size` adds them if the project grows.
 
@@ -164,8 +170,9 @@ out is not built.
 1. **Read the whole source.** Fetch a link. If any part can't be read, say which part and ask for it; never fill a
    gap from what such documents usually say.
 2. **What is built:** one row per thing the source asks for, close to its words, in its order. Nothing else gets a
-   row. "Built" is the simplest thing that does it. "Proved by" names a test at the highest seam that can show it;
-   rows may share a test, and what the source calls optional is marked so.
+   row. "Built" is the simplest behaviour that does it, with no file names and no number of files: the code's
+   structure follows the pack's skills, and a plan that fixes it ends up defending it. "Proved by" names a test at
+   the highest seam that can show it; rows may share a test, and what the source calls optional is marked so.
 3. **Decided:** only a question the source leaves open that changes what is built. At most five, each with your
    recommended answer: the simplest one that meets the source.
 4. **Not built:** every line the source rules out, then everything you were about to add that has no line: sign-in,
@@ -173,8 +180,8 @@ out is not built.
 5. **Slices:** two to five, in build order. Each is a thin path through every layer that can be shown working on its
    own, and fits one pull request under the PR budget. Each names its rows, a time target in minutes, the slices it
    comes `after`, and what it is done when. Project set-up belongs to slice 1. The targets add up to about five
-   sixths of the budget; the rest is for running the whole thing and writing notes. Mark one slice `cut first`: the
-   one the source needs least.
+   sixths of the budget; the rest is for the whole read (`/implement whole`), running it once and writing notes. Mark
+   one slice `cut first`: the one the source needs least.
 6. **Is it small?** More than about 12 rows or 5 slices isn't. Say so, and offer the full size or a smaller cut.
 7. **Show the page and wait.** The human cuts and corrects it. On their OK, write `Started` as the time now
    (`date -u +%Y-%m-%dT%H:%MZ`): the budget counts from there.

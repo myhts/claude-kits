@@ -6,10 +6,12 @@ The plan for this piece of work, on one page. `/setup-project` drafted it from t
 - **Source:** <the document this work answers, as a path or a link>
 - **Budget:** <3 hours | 2 days | none>
 - **Started:** <YYYY-MM-DDTHH:MMZ, in UTC: when the human agreed this page. `/next` counts the budget from here>
+- **Whole read:** not yet
 
 ## What is built
 
-Only what the source asks for. A row needs a line of the source.
+Only what the source asks for. A row needs a line of the source. Rows say what the work does, never which files hold it
+or how many: simple means less behaviour, not fewer files.
 
 | # | The source says | Built | Proved by |
 |---|---|---|---|

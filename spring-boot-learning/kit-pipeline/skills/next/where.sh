@@ -209,7 +209,12 @@ if [ "$size" = small ]; then
       fi
       hit 3 "/pipeline:implement scope" "Slice $n, \"$name\", is ready: every slice it comes after is merged, and it has no PR or branch yet.$extra"
     elif [ $open -eq 0 ]; then
-      hit 2 "Run the whole thing once, then write the notes" "Every slice on $scope is merged. For more work: /pipeline:setup-project scope <source>."
+      # The whole read is recorded on the page once the human wants nothing more fixed.
+      whole=$(sed -n 's/^- \*\*Whole read:\*\* *//p' <<< "$page" | head -1)
+      case $whole in
+        ""|"not yet"*|"<"*) hit 2 "/pipeline:implement whole" "Every slice on $scope is merged, and nobody has read the result as a whole: each review saw one change. A fresh reviewer does that before you hand it over." ;;
+        *) hit 2 "Run the whole thing once, then write the notes" "Every slice on $scope is merged and the whole was read at $whole. For more work: /pipeline:setup-project scope <source>." ;;
+      esac
     fi
     # The clock: the budget counts from Started, in time on the clock, breaks included.
     budget=$(sed -n 's/^- \*\*Budget:\*\* *//p' <<< "$page" | head -1)
@@ -275,7 +280,7 @@ fi
 row=$(awk -F'\t' '$1 == "spec" && $5 > 0 && $5 == $6' <<< "$issue_rows" | head -1)
 if [ -n "$row" ]; then
   IFS=$'\t' read -r _ n title _ <<< "$row"
-  hit 2 "Close spec #$n, then /pipeline:retro" "Every ticket of \"$title\" is closed, so the feature is delivered."
+  hit 2 "Close spec #$n, then /pipeline:retro" "Every ticket of \"$title\" is closed, so the feature is delivered. Before you hand it over, /pipeline:implement whole has a fresh reviewer read all of it."
 fi
 row=$(awk -F'\t' '$1 == "spec" && $5 == 0' <<< "$issue_rows" | head -1)
 if [ -n "$row" ]; then

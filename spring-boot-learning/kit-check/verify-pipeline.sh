@@ -16,6 +16,7 @@
 #      trace-check names the step whose lines changed and rewrites nothing. A link to another trace's step lands on
 #      one, a change trace stays at 8 steps of its own, --run records passed or failed on the page's first line, the
 #      reading order puts a trace after those it links to, and --repeats lists the steps an earlier trace shows
+#  10. sizes: sizes.sh names the largest code files a change touches and how much each grew
 # Nothing is installed or changed; step 1 only downloads public files into a temp folder.
 #   ./verify-pipeline.sh                    run all checks
 #   ./verify-pipeline.sh --update-upstream  rewrite kit-pipeline/upstream/ from the commit pinned in upstream.lock
@@ -326,7 +327,11 @@ next_is "small, nothing can start" $'3\tLook at docs/scope.md'
 git -C "$proj" branch -q -D slice/1-again
 export WHERE_NOW=$((started + 12000))
 scope_page x x x
-next_is "small, every slice merged" $'2\tRun the whole thing once'
+next_is "small, every slice merged, not read as a whole" $'2\t/pipeline:implement whole'
+perl -pi -e 's/^## Slices/- **Whole read:** not yet\n\n## Slices/' "$proj/docs/scope.md"; git -C "$proj" commit -qam "whole: not yet"
+next_is "small, the whole read still to do" $'2\t/pipeline:implement whole'
+perl -pi -e 's/not yet/1a2b3c4, 2026-12-16/' "$proj/docs/scope.md"; git -C "$proj" commit -qam "whole: read"
+next_is "small, the whole was read" $'2\tRun the whole thing once'
 clock_is "Budget 3 hours · 3 h 20 used, 20 min over · every slice is merged."
 unset WHERE_NOW
 echo "   $cases repo states, each with the expected next step"
@@ -659,5 +664,23 @@ out=$(build) || fail "trace-build failed beside a hand-written README: $out"
 [ "$(cat "$tw/p/docs/traces/README.md")" = "# Our own notes" ] || fail "trace-build overwrote a hand-written README.md"
 echo "   the example rebuilds to the committed files, $refused broken traces refused, 5 variants built, a changed line is reported and nothing is rewritten"
 echo "   links land on a step that shows lines, a run is recorded passed or failed, the reading order follows the links"
+
+echo "== 10. sizes.sh"
+# One line with the largest code files a change touches and their growth. A document, a lockfile and a trace are longer
+# than the code here, and none of them may appear.
+zt=$(mktemp -d); trap 'chmod -R u+rwx "$pp" 2>/dev/null; rm -rf "$tmp" "$repo" "$sandbox" "$nt" "$pt" "$ut" "$pp" "$tw" "$zt"' EXIT
+Z="$(cd "$K" && pwd)/skills/human-review/sizes.sh"
+zgit() { git -C "$zt" -c user.name=t -c user.email=t@example.com "$@"; }
+zgit init -q -b main && mkdir -p "$zt/web/src" "$zt/docs/traces"
+seq 180 > "$zt/web/src/App.tsx"; seq 50 > "$zt/web/src/api.ts"; seq 90 > "$zt/web/src/Old.tsx"; zgit add -A; zgit commit -qm base
+zgit switch -qc change
+seq 243 > "$zt/web/src/App.tsx"; seq 40 > "$zt/web/src/api.ts"; seq 452 > "$zt/web/src/App.css"; rm "$zt/web/src/Old.tsx"
+seq 900 > "$zt/README.md"; seq 900 > "$zt/web/package-lock.json"; seq 900 > "$zt/docs/traces/a.ts"; zgit add -A; zgit commit -qm change
+out=$(cd "$zt" && bash "$Z" main change)
+[ "$out" = 'Largest files: `web/src/App.css` 452 lines (new) · `web/src/App.tsx` 243 lines (+63) · `web/src/api.ts` 40 lines (-10)' ] \
+  || fail "sizes.sh said: $out"
+out=$(cd "$zt" && bash "$Z" change change); grep -q 'touches no code files' <<< "$out" || fail "sizes.sh with no change said: $out"
+out=$(cd "$zt" && bash "$Z" main gone); grep -q 'not available (gone' <<< "$out" || fail "sizes.sh with an unknown commit said: $out"
+echo "   3 cases: growth, new and smaller files in order; no code files; a commit that isn't here"
 
 echo "OK: pipeline plugin verified"

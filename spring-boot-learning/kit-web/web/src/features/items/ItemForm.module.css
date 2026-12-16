@@ -1,0 +1,4 @@
+/* REPLACE ME: the sample form's own styles. Vite makes each class name unique, so they can be short. */
+.form { display: grid; gap: 0.5rem; margin: 1rem 0; max-width: 24rem; }
+.form input[aria-invalid='true'] { border: 2px solid var(--bad); }
+.fieldError { color: var(--bad); font-size: 0.9rem; }

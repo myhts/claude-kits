@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Build one ticket, the ready tickets of a spec, or the next slice of a small project's scope page, into a reviewed pull request: test-first in the project's build mode (learn, build-with-me or deliver), then automated checks, a review sized by the merge danger, fixes, a run trace of the change and a PR body. Never merges."
+description: "Build one ticket, the ready tickets of a spec, or the next slice of a small project's scope page, into a reviewed pull request: test-first in the project's build mode (learn, build-with-me or deliver), then automated checks, a review sized by the merge danger, fixes, a run trace of the change and a PR body. With the argument whole, it builds nothing: a fresh reviewer who knows nothing about the project reads all of it. Never merges."
 disable-model-invocation: true
 ---
 
@@ -9,7 +9,7 @@ good; the human decides. Run this in the main session: it starts the subagents, 
 
 Agents named here are the pipeline plugin's (`pipeline:implementer`, `pipeline:code-reviewer`, and so on). Arguments:
 a ticket or spec reference, or `scope` for a small project (see "A slice of the scope page"), and optionally a mode
-(`learn`, `build-with-me`, `deliver`) that overrides the stack card.
+(`learn`, `build-with-me`, `deliver`) that overrides the stack card. Or `whole`: do only "The whole read", below.
 The human can also name a reviewer's model for this one review ("code-reviewer on session", "blind-reviewer on sonnet,
 high"); step 4 uses it.
 
@@ -67,6 +67,26 @@ argument is `scope`, with a slice number to pick one. Steps 1 to 8 apply with th
   number, `after` this one.
 - **The PR (step 7).** The body ends with `Slice <n> of docs/scope.md` in place of `Closes #<ticket>`.
 - **Stop (step 8).** Name `/pipeline:next` too: it shows the budget, the time used and the slices still open.
+
+## The whole read
+
+With the argument `whole`. Every other review reads one change, and a file that gains 60 lines in each of five changes
+looks fine in all five. This one reads the finished project the way a stranger will: a new colleague, or whoever the
+work is handed to. Run it when the last slice or ticket has merged and before the work is handed over.
+
+1. **Where.** The base branch, up to date with GitHub and with no uncommitted changes to tracked files. Otherwise say
+   what is in the way and stop.
+2. **Who.** One fresh `blind-reviewer`, on the model the stack card gives it (step 4). Give it this scope and nothing
+   else: "the whole repository at `<short sha>`". Don't say what the project is for, what earlier reviews found or
+   what anyone is worried about: a reviewer told where to look stops being a stranger.
+3. **Show the report**, then sort it by the rules of step 5. Check each structure finding too: open the file and list
+   the jobs it does.
+4. **The human decides each one:** fix, or leave and say why. Fixes aren't made here. They become a new slice on the
+   scope page with the next free number, or tickets, and are built as usual. A fix to the structure changes no
+   behaviour: the existing tests pass without being edited, apart from import paths.
+5. **After the fixes merge, run this again:** a new reviewer, told nothing about the first one. When the human wants
+   nothing more fixed, a small project records it on the scope page, `- **Whole read:** <short sha>, <date>`, with the
+   notes or in a tiny PR of its own. `/pipeline:next` asks for the whole read until that line is there.
 
 ## 2. Build, in the chosen mode
 
@@ -148,6 +168,10 @@ Sort the findings first. You hold the ticket, the spec and the seams; the fixer 
 - **Contest** a finding the code shows is wrong, and cite the `file:line` that shows it. "It's intended" isn't
   evidence, and neither is having written the code: if the code alone doesn't show why it's fine, it's a judgement
   call.
+- **Structure:** a finding that a file or function does too many jobs, or that code or styles sit in the wrong place,
+  can't be contested with a plan, spec or ticket that names files or says how many there are. That plan was written
+  before the code existed. Fix it here when the split stays within this change's files. Otherwise it goes to the human
+  as a judgement call, with the plan's line quoted as the thing to change.
 - **A weakened check** (an assertion removed or loosened, a test deleted or switched off, a lint rule silenced, a
   limit lowered, a CI step removed or allowed to fail) needs no further proof: the diff shows it. It can't be
   contested with "the test was wrong". Unless the ticket asks for that change in words, put the check back and fix
@@ -171,6 +195,10 @@ Then fix:
 Then, in a full review, review once more, and only once: each reviewer whose findings were fixed reads only the
 commits made since its first review. Whatever is still open after that goes to the human, with no third round. A
 light review has no second round: the full verify checks the fixes.
+
+**Nothing is left for "the next ticket".** The next session doesn't read this PR. A finding worth doing later is a
+proposed follow-up ticket, named as blocking the work it must come before. In a small project it is a proposed slice
+that the other one comes `after`.
 
 Collect the **judgement calls** into one list for the human: smells, trade-offs, anything a reviewer marked as a matter
 of taste, contested findings with their evidence, and the proposed follow-up tickets. Done when the confirmed must-fix

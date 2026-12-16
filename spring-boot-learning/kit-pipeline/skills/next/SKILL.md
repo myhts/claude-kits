@@ -28,7 +28,7 @@ The script checks from production back to planning, so work in flight finishes b
 5. a PR waiting for review
 6. a PR to fix
 7. work on a branch with no PR
-8. in a small project, a ready slice of `docs/scope.md`, or every slice merged
+8. in a small project, a ready slice of `docs/scope.md`; when every slice is merged, the whole read, then the notes
 9. a ready ticket
 10. a delivered spec
 11. a spec with no tickets
