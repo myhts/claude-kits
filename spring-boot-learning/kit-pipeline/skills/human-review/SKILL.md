@@ -19,6 +19,9 @@ the builder's reasoning in view. Carry on if the human says so.
 - `GLOSSARY.md` and the ADRs in the touched area, so every question uses the project's words.
 - The PR's **trace**, when the body has a `Trace:` line: `docs/traces/<id>.md`, on the PR's branch when traces are
   committed, or in this checkout's `docs/traces/` when they are local.
+- The **sizes**: `git fetch -q origin <baseRefName> pull/<n>/head`, then
+  `bash "${CLAUDE_SKILL_DIR}/sizes.sh" origin/<baseRefName> <headRefOid>`. It prints one line: the largest code files
+  the PR touches and how much each grew.
 
 Done when you can state, in one line, what the PR changes and why.
 
@@ -46,6 +49,10 @@ State the depth and the reason in one line, and for a quick review the time it s
 it.
 
 ## 3. Show what changed
+
+**First, at every depth, the sizes line**, as the script printed it. A diff never shows that a file has been growing for
+five pull requests. When a file that isn't a test is past 200 lines, or is the one every recent PR adds to, say in one
+sentence which jobs it does now, and add "split it?" to the judgement calls.
 
 **Quick, with a trace.** The trace is the walkthrough; don't write another. Show its answer, "The path in N
 sentences", its step table and "What the change touches", and name the page for the cards. Then run its `run`
@@ -121,9 +128,14 @@ A test that goes red guards the place: name it. If every test stays green, nothi
 when `path:line` is wrong" joins the judgement calls.
 
 Then go through the judgement calls one by one. The human decides each: fix in this PR, follow-up ticket, or accept as
-is. A follow-up is a ticket of its own, written with `/to-tickets`; in a small project it is a line under "Not built" on
-the scope page, or a new slice when the human wants it built. Never add it as a comment on another ticket: it
-grows that ticket where no budget counts it.
+is.
+
+- **A follow-up** is a ticket of its own, written with `/to-tickets`; in a small project it is a line under "Not built"
+  on the scope page, or a new slice when the human wants it built. Never add it as a comment on another ticket: it
+  grows that ticket where no budget counts it.
+- **"Later" on its own isn't a decision.** "The next ticket can decide" reaches nobody, because the next session never
+  reads this PR. Ask which of the three it is. A follow-up that has to come before other work blocks that ticket; in a
+  small project it is a new slice, and the other slice comes `after` it. The record names where each one went.
 
 Done when every question has a checked answer, every broken place is restored, and every judgement call has a
 decision.
@@ -144,7 +156,7 @@ Draft the record, show it, and post it as a PR comment only after the human conf
 
 **Gaps found and how they were resolved:** ...
 **Break it:** <each place broken: the test that went red, or "no test went red">
-**Judgement calls:** <decision for each>
+**Judgement calls:** <decision for each, and for a postponed one the ticket or slice that now holds it>
 
 - [ ] I read every changed file (full) / the summary and evidence (quick)
 - [ ] I looked at the test or e2e evidence

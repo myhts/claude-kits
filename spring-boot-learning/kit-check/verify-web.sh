@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Proves the --web part of the kit on this Spring Boot app, the way a project gets it:
 #   1. copy kit-check to a temp folder and run install.sh --e2e --web on it (web/ template, react-frontend skill)
-#   2. point the sample feature at this app's /api/v1/authors; npm ci, typecheck and build the front end
+#   2. point the sample feature at this app's /api/v1/authors; npm ci, typecheck, lint and build the front end; a
+#      component over the size limit fails the lint
 #   3. build both images (app + web/nginx), turn on the stack's `web` service, and drive the UI with Playwright:
 #      add an author through the form and see it in the list; a blank name shows the server's problem detail;
 #      nginx proxies /api and sends the security headers; no console errors (the CSP blocks nothing the app needs)
 #   4. remove the temp folder, the images and the containers
-# Needs Docker and Node 22+. npm fetches packages (or uses the npm cache). Nothing here calls a model or needs a key.
+# Needs Docker and Node 22+. If Testcontainers can't find Docker (OrbStack without /var/run/docker.sock), set
+# DOCKER_HOST to its socket: DOCKER_HOST=unix://$HOME/.orbstack/run/docker.sock ./verify-web.sh npm fetches packages (or uses the npm cache). Nothing here calls a model or needs a key.
 #   ./verify-web.sh
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -21,7 +23,7 @@ echo "== 1. install the kit with --e2e --web into a copy of kit-check"
 mkdir -p "$WORK" && cp -R pom.xml mvnw .mvn src "$WORK/"
 "$KIT/install.sh" "$WORK" --e2e --web | grep -E "^Target|^Added"
 for f in web/package.json web/package-lock.json web/Dockerfile web/nginx/default.conf.template web/src/api/client.ts \
-         web/src/features/items/api.ts .claude/skills/react-frontend/SKILL.md e2e/stack/stack.config.ts; do
+         web/src/features/items/api.ts web/.oxlintrc.json .claude/skills/react-frontend/SKILL.md e2e/stack/stack.config.ts; do
   [ -f "$WORK/$f" ] || fail "install.sh --web didn't add $f"
 done
 ! grep -rq '__APP__\|<APP>' "$WORK/web" "$WORK/e2e" || fail "placeholders left after install"
@@ -33,7 +35,17 @@ grep -q "/api/v1/authors" "$WORK/web/src/features/items/api.ts" || fail "couldn'
 (cd "$WORK/web" && npm ci --no-audit --no-fund --silent && npm run -s build)
 [ -f "$WORK/web/dist/index.html" ] || fail "the front end didn't build"
 ! grep -q "<script>" "$WORK/web/dist/index.html" || fail "an inline script would be blocked by the CSP"
-echo "   front end typechecked and built"
+(cd "$WORK/web" && npm run -s lint) || fail "the template breaks its own lint rules"
+# The size limits: a component of 130 lines fails the lint, and the same lines in a test file don't.
+big="$WORK/web/src/features/items/Big"
+{ echo 'export function Big() {'; echo '  return ('; echo '    <ul>'; for i in $(seq 130); do echo "      <li>$i</li>"; done
+  echo '    </ul>'; echo '  );'; echo '}'; } > "$big.tsx"
+if lint=$(cd "$WORK/web" && npm run -s lint 2>&1); then fail "a 130-line component passed the lint"; fi
+grep -q 'max-lines-per-function' <<< "$lint" || fail "the lint failed for another reason: $lint"
+mv "$big.tsx" "$big.test.tsx"
+(cd "$WORK/web" && npm run -s lint) || fail "the size limits apply to a test file"
+rm "$big.test.tsx"
+echo "   front end typechecked, linted and built; an oversized component fails the lint"
 
 echo "== 3. images, stack with the web service, UI tests"
 # kit-check has no actuator: wait on one of its endpoints instead (the kind of edit stack.config.ts is for)
@@ -87,8 +99,8 @@ npx tsc --noEmit
 npx playwright install chromium >/dev/null
 npm run -s stack:build
 docker image inspect kit-check-web:e2e >/dev/null 2>&1 || fail "stack:build didn't build the web image"
-npx playwright test --reporter=list 2>&1 | tee run.log | grep -E "ready|✓|✘|passed|failed"
-grep -qE "^\s+3 passed" run.log || fail "the web e2e run didn't pass"
+npx playwright test --reporter=list 2>&1 | tee run.log | grep -E "ready|✓|✘|passed|failed" || true
+grep -qE "^\s+3 passed" run.log || { tail -25 run.log >&2; fail "the web e2e run didn't pass"; }
 [ -z "$(docker ps -q --filter label=purpose=e2e)" ] || fail "e2e containers left running"
 
 echo "ALL WEB CHECKS PASSED"

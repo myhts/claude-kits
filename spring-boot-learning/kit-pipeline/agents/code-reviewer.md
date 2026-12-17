@@ -53,6 +53,13 @@ Sources, in order of authority:
    - **Message chains**: callers walking `a.b().c().d()`.
    - **Middle man**: a type or function that only passes calls on.
    - **Refused bequest**: a subtype ignoring most of what it inherits.
+
+   **One smell is more than a judgement call: the overgrown file.** For each file the diff adds to, read the whole file
+   and count its jobs, not only the added lines. A file or function that does several jobs, such as a screen that
+   fetches, filters, sends four actions and draws every part, is a should-fix: name the jobs and the split. So is one
+   past a size limit the project's linter or its pack's skill sets, and one flat stylesheet that holds every
+   component's rules. A plan, spec or ticket that lists the files, or says how many there are, is no answer to this:
+   report the finding and quote that line, so the human can change the plan.
 7. **Tests:** the behaviour is tested through public interfaces at the agreed seams. Expected values come from an
    independent source, not recomputed the way the code computes them. Mocks sit only at system boundaries.
 8. **A weakened check** is always a must-fix. Look for it in every diff: an assertion removed or loosened, a test
