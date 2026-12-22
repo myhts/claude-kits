@@ -5,13 +5,17 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
 
 export const MAX_STEPS = 20, MAX_CARD_LINES = 12, MAX_CHANGE_STEPS = 8;
+export const MAX_SKETCH_LINES = 12, MAX_DESIGN_PARTS = 8, MAX_DECIDED = 5;
 const KINDS = ["bug", "how", "change"], MARKS = ["cause", "key", "guard"], SEEN = ["read", "run"], RESULTS = ["passed", "failed"];
+const STATES = ["new", "changed", "as is"];
 const FIELDS = {
-  trace: ["id", "question", "kind", "commit", "answer", "path", "lanes", "parts", "steps", "together", "follow", "check", "say", "leftOut", "stopped", "change", "spine", "run"],
+  trace: ["id", "question", "kind", "commit", "answer", "path", "lanes", "parts", "steps", "together", "follow", "check", "say", "leftOut", "stopped", "change", "design", "spine", "run"],
   step: ["n", "part", "lane", "what", "title", "where", "outside", "same", "notes", "passes", "next", "mark", "misses", "seen", "stop", "data", "changed", "before", "hash"],
   part: ["id", "title", "time", "note", "watch"],
   lane: ["id", "label"],
   run: ["command", "shows", "result", "at", "on"],
+  design: ["point", "sketch", "parts", "decided", "differs"],
+  designPart: ["name", "state", "job", "calledBy"],
 };
 const COMMIT = /^([0-9a-f]{7,40}|uncommitted)$/;
 const str = v => typeof v === "string" && v.trim() !== "";
@@ -225,6 +229,40 @@ export function validate(t, { name, read, sibling = () => null }) {
     const own = steps.filter(s => s.same === undefined).length;
     if (own > MAX_CHANGE_STEPS) err("steps", `${own} steps with lines of their own; a change trace holds at most ${MAX_CHANGE_STEPS}. A step another trace already shows is one line: \`same\``);
   } else if (t.change !== undefined) warn("change", "only shown in a trace of kind change");
+  // The design card /implement agreed with the human before the code: one screen, so it has limits of its own.
+  if (t.design !== undefined) {
+    const d = t.design;
+    if (t.kind !== "change") warn("design", "only shown in a trace of kind change");
+    if (!obj(d)) err("design", "needs point, sketch, parts and differs");
+    else {
+      unknown("design", d, "design");
+      if (!str(d.point)) err("design", "point is one sentence: what the change adds and where it sits");
+      else if (d.point.length > 240) warn("design", `point is ${d.point.length} characters; one sentence fits in 240`);
+      if (!Array.isArray(d.sketch) || !d.sketch.length || !d.sketch.every(l => typeof l === "string")) err("design", "sketch is the path through the parts, one string a line");
+      else {
+        if (d.sketch.length > MAX_SKETCH_LINES) err("design", `the sketch has ${d.sketch.length} lines; a design card holds at most ${MAX_SKETCH_LINES}`);
+        if (d.sketch.some(l => l.length > 80)) warn("design", "a sketch line is wider than 80 characters and will scroll sideways");
+      }
+      if (!Array.isArray(d.parts) || !d.parts.length) err("design", "parts needs at least one entry: name, state and job");
+      else {
+        if (d.parts.length > MAX_DESIGN_PARTS) err("design", `${d.parts.length} parts; a design card holds at most ${MAX_DESIGN_PARTS}`);
+        d.parts.forEach((p, i) => {
+          const w = `design part ${i + 1}`;
+          if (!obj(p)) { err(w, "needs name, state and job"); return; }
+          unknown(w, p, "designPart");
+          if (!str(p.name)) err(w, "no name");
+          if (!STATES.includes(p.state)) err(w, `state is one of ${STATES.join(", ")}`);
+          if (!str(p.job)) err(w, "no job: what the part does, in plain words");
+          if (p.calledBy !== undefined && !str(p.calledBy)) err(w, "calledBy names who calls the part");
+        });
+      }
+      if (d.decided !== undefined) {
+        if (!Array.isArray(d.decided) || !d.decided.every(x => Array.isArray(x) && x.length === 2 && x.every(str))) err("design", "decided is a list of [question, answer]");
+        else if (d.decided.length > MAX_DECIDED) err("design", `${d.decided.length} decisions; a design card asks at most ${MAX_DECIDED}`);
+      }
+      if (!Array.isArray(d.differs) || !d.differs.every(str)) err("design", "differs lists what was built differently from the card, one sentence each, or [] when it was built as agreed");
+    }
+  }
   return { errors, warnings, spans };
 }
 
@@ -273,6 +311,19 @@ export function render(t, { spans, repo, mdDir, source }) {
   const sameLink = s => `[${s.same[0]}, step ${s.same[1]}](${encodeURI(s.same[0])}.md#step-${s.same[1]})`;
   const sections = [];   // [title, lines]: the "Jump to" line is made from the titles
   const section = (title, lines) => sections.push([title, lines]);
+
+  // The design card comes first: what was agreed before the code, and where the code differs from it.
+  if (t.kind === "change" && t.design) {
+    const d = t.design, n = d.differs.length;
+    section("The design, agreed first", [
+      `Agreed before the code was written. ${n ? `Built differently in ${WORDS[n] ?? n} ${n === 1 ? "place" : "places"}, listed under the table.` : "Built as agreed."}`, "",
+      d.point, "", ...fence(d.sketch, "text"), "",
+      "| Part | State | Its job | Called by |", "|---|---|---|---|",
+      ...d.parts.map(p => `| ${cell(p.name)} | ${p.state} | ${cell(p.job)} | ${cell(p.calledBy ?? "")} |`),
+      ...(d.decided?.length ? ["", "**Decided:**", "", ...d.decided.map(([q, a]) => `- ${q} ${a}`)] : []),
+      ...(n ? ["", "**Built differently:**", "", ...d.differs.map(x => `- ${x}`)] : []),
+    ]);
+  }
 
   section(`The path in ${WORDS[t.path.length]} sentences`, t.path.map((p, i) => `${i + 1}. ${p}`));
 

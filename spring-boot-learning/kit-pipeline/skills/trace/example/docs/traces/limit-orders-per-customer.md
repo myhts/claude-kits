@@ -10,7 +10,38 @@ Read at commit `3f2a9c1`. 6 steps: 3 read from code and 3 shown in another trace
 
 **Builds on** [retry-second-order](retry-second-order.md) (steps [4](#step-4), [5](#step-5) and [6](#step-6)): read that first for the lines of those steps.
 
-**Jump to:** [The path in five sentences](#the-path-in-five-sentences) · [The trace](#the-trace) · [Steps 2 and 3 together answer it](#steps-2-and-3-together-answer-it) · [What the change touches](#what-the-change-touches) · [The cards](#the-cards) · [Check yourself](#check-yourself)
+**Jump to:** [The design, agreed first](#the-design-agreed-first) · [The path in five sentences](#the-path-in-five-sentences) · [The trace](#the-trace) · [Steps 2 and 3 together answer it](#steps-2-and-3-together-answer-it) · [What the change touches](#what-the-change-touches) · [The cards](#the-cards) · [Check yourself](#check-yourself)
+
+## The design, agreed first
+
+Agreed before the code was written. Built differently in one place, listed under the table.
+
+A limit on orders per customer goes in front of `create`: one new file counts, and the controller only asks it.
+
+```text
+POST /orders
+   |
+OrderController.create --asks--> rateLimit.allow (new) --counts in--> Redis
+   |                                  |
+   |  allowed                         |  over 20 a minute
+   v                                  v
+order id, saved order, queued job    429, and no order is made
+```
+
+| Part | State | Its job | Called by |
+|---|---|---|---|
+| `rateLimit.allow` | new | Says whether this customer may order now, and counts the attempt | `OrderController.create` |
+| `OrderController.create` | changed | Asks `allow` first, and answers `429` on a no | the router, for `POST /orders` |
+| Redis | as is | Holds one counter per customer and minute, which expires by itself | `rateLimit.allow` |
+
+**Decided:**
+
+- Where is the count kept? In Redis, so every API instance sees the same count.
+- Does a refused request count towards the limit? Yes. One step counts and decides, so two requests at once can't both slip through.
+
+**Built differently:**
+
+- The card had the limit and the window in the stack's settings. They are constants in `rateLimit.ts`: nothing else reads them yet.
 
 ## The path in five sentences
 

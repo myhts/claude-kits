@@ -244,8 +244,8 @@ green means it works rather than that a mock agreed.
 | | |
 |---|---|
 | **You&nbsp;type** | `/pipeline:implement #42` (add a mode to change it for this ticket: `/implement #42 deliver`) |
-| **Claude** | restates the ticket, and a fresh agent that wasn't in the planning reads it cold: what it thinks the ticket asks, and the decisions the ticket leaves open. Then Claude proposes the seams to test at, and builds one vertical slice at a time: **red, then green**. Tests go through public interfaces with Testcontainers, and mocks sit only at the system's edges. It finishes with lint and the full verify |
-| **You** | settle the open decisions (the answers go on the ticket) and agree the seams. What else you do depends on the mode (below) |
+| **Claude** | restates the ticket, and a fresh agent that wasn't in the planning reads it cold: what it thinks the ticket asks, and the decisions the ticket leaves open. Then Claude proposes the seams to test at and shows a one-screen **design card**: a sketch, each part and its job, and the decisions that are yours. Once you agree it, Claude builds one vertical slice at a time: **red, then green**. Tests go through public interfaces with Testcontainers, and mocks sit only at the system's edges. It finishes with lint and the full verify |
+| **You** | settle the open decisions (the answers go on the ticket), agree the seams, and agree or change the design card. What else you do depends on the mode (below) |
 | **You&nbsp;get** | a branch `ticket/42-…` whose tests went red first and then green, with the evidence kept for the PR |
 | **Done&nbsp;when** | the acceptance criteria pass at the agreed seams, and the full verify is green |
 

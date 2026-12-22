@@ -101,6 +101,48 @@
     "why": "Step 2 decides and step 3 acts on it: the count is raised and read in one step, and a refusal ends the request before step 4 makes an order id."
   },
   "change": { "what": "PR 30: a customer may place at most 20 orders a minute" },
+  "design": {
+    "point": "A limit on orders per customer goes in front of `create`: one new file counts, and the controller only asks it.",
+    "sketch": [
+      "POST /orders",
+      "   |",
+      "OrderController.create --asks--> rateLimit.allow (new) --counts in--> Redis",
+      "   |                                  |",
+      "   |  allowed                         |  over 20 a minute",
+      "   v                                  v",
+      "order id, saved order, queued job    429, and no order is made"
+    ],
+    "parts": [
+      {
+        "name": "`rateLimit.allow`",
+        "state": "new",
+        "job": "Says whether this customer may order now, and counts the attempt",
+        "calledBy": "`OrderController.create`"
+      },
+      {
+        "name": "`OrderController.create`",
+        "state": "changed",
+        "job": "Asks `allow` first, and answers `429` on a no",
+        "calledBy": "the router, for `POST /orders`"
+      },
+      {
+        "name": "Redis",
+        "state": "as is",
+        "job": "Holds one counter per customer and minute, which expires by itself",
+        "calledBy": "`rateLimit.allow`"
+      }
+    ],
+    "decided": [
+      ["Where is the count kept?", "In Redis, so every API instance sees the same count."],
+      [
+        "Does a refused request count towards the limit?",
+        "Yes. One step counts and decides, so two requests at once can't both slip through."
+      ]
+    ],
+    "differs": [
+      "The card had the limit and the window in the stack's settings. They are constants in `rateLimit.ts`: nothing else reads them yet."
+    ]
+  },
   "check": [
     ["What does the 21st order in a minute get back?", [2, 3]],
     ["Can two orders sent at the same moment both be the 20th?", [2]],

@@ -14,7 +14,8 @@
 #   9. trace tools: trace-build refuses a trace with a wrong line, a card or a trace that is too long, a step number
 #      that doesn't exist and a run that was only read, and rebuilds the example to exactly the committed files;
 #      trace-check names the step whose lines changed and rewrites nothing. A link to another trace's step lands on
-#      one, a change trace stays at 8 steps of its own, --run records passed or failed on the page's first line, the
+#      one, a change trace stays at 8 steps of its own, its design card stays one screen, comes first on the page and
+#      says whether the code differs from it, --run records passed or failed on the page's first line, the
 #      reading order puts a trace after those it links to, and --repeats lists the steps an earlier trace shows
 #  10. sizes: sizes.sh names the largest code files a change touches and how much each grew
 # Nothing is installed or changed; step 1 only downloads public files into a temp folder.
@@ -630,6 +631,22 @@ refusec '.steps[3].notes = {"16": "a note"}'                                 'a 
 refusec '.steps as $s | .steps = [range(1; 10) | . as $i | $s[0] | .n = $i]' '9 steps with lines of their own; a change trace holds at most 8'
 refusec '.run.result = "passed"'                                             'a result needs at'
 refusec '.spine = "yes"'                                                     'true on the one trace to read first'
+# The design card is one screen, and it always says whether the code differs from it.
+refusec 'del(.design.differs)'                                               'differs lists what was built differently from the card'
+refusec 'del(.design.point)'                                                 'point is one sentence'
+refusec '.design.sketch = [range(0; 13) | "line"]'                           'the sketch has 13 lines; a design card holds at most 12'
+refusec '.design.parts[0].state = "maybe"'                                   'state is one of new, changed, as is'
+refusec '.design.parts as $p | .design.parts = [range(0; 9) | $p[0]]'        '9 parts; a design card holds at most 8'
+refusec '.design.decided = [range(0; 6) | ["A question?", "An answer."]]'    '6 decisions; a design card asks at most 5'
+cp "$tw/change.json" "$L"
+buildc >/dev/null || fail "the change trace with its design card did not build"
+grep -qF '## The design, agreed first' "$LM" && grep -qF 'Built differently in one place' "$LM" || fail "the design card is not on the change trace's page"
+[ "$(grep -n '^## ' "$LM" | head -1 | cut -d: -f2-)" = '## The design, agreed first' ] || fail "the design card is not the page's first section"
+jq '.design.differs = []' "$tw/change.json" > "$L" && buildc >/dev/null || fail "a design card built as agreed did not build"
+grep -qF 'Built as agreed.' "$LM" || fail "a card built as agreed does not say so"
+if grep -qF '**Built differently:**' "$LM"; then fail "a card built as agreed still lists differences"; fi
+jq 'del(.design)' "$tw/change.json" > "$L" && buildc >/dev/null || fail "a change trace without a design card did not build"
+if grep -qF 'The design, agreed first' "$LM"; then fail "a trace without a design card still wrote that section"; fi
 cp "$tw/change.json" "$L"
 
 # --run runs the command from the repository root and records the result on the page's first line.

@@ -33,6 +33,9 @@ tested behaviour.
 - **Migrations:** a new file with the stack card's tool; applied migrations stay untouched. Change schemas expand →
   migrate → contract.
 - **Scope:** small, focused changes. No drive-by refactors or unrelated formatting.
+- **The design card:** when `/implement` gives you one, the human has agreed it. Build the parts it names, with the
+  jobs it gives them. Where the code shows the card is wrong, build what is right and say so in the hand-over, with
+  the reason. An answer the human gave on the card is not yours to change: if you can't keep one, stop and ask.
 
 ## In each build mode
 
@@ -75,6 +78,7 @@ evidence. Report real output, and say exactly what couldn't be verified and why.
 ```markdown
 ## Done: <task>
 Changed: <file list, one line each: what and why>
+Differs from the design card: <each difference and its reason, or "nothing">
 Verified: <commands run and results> · Not verified: <what, why>
 Evidence: <the test that failed before and passes now>
 

@@ -54,8 +54,9 @@ it.
 five pull requests. When a file that isn't a test is past 200 lines, or is the one every recent PR adds to, say in one
 sentence which jobs it does now, and add "split it?" to the judgement calls.
 
-**Quick, with a trace.** The trace is the walkthrough; don't write another. Show its answer, "The path in N
-sentences", its step table and "What the change touches", and name the page for the cards. Then run its `run`
+**Quick, with a trace.** The trace is the walkthrough; don't write another. Show "The design, agreed first" when the
+trace has it: the card the human agreed before the code, and what was built differently. Then show its answer, "The
+path in N sentences", its step table and "What the change touches", and name the page for the cards. Then run its `run`
 command once in a checkout of the head commit (the ticket's worktree, or a new one) and show whether it passed. That
 replaces the evidence check below. Go on to step 4.
 
@@ -64,7 +65,8 @@ the traces in reading order, and `/pipeline:trace tour` when that order is out o
 longer.
 
 **Otherwise, start with a walkthrough.** The human may not have watched this change being built. Tell it so they
-can follow it without opening the diff:
+can follow it without opening the diff. When the PR's trace has "The design, agreed first", show that before the
+goal: the human compares what they agreed with what was built.
 
 1. **The goal**, in one or two sentences: what the PR is for.
 2. **Every changed file, in the order the change works** (the trace's step order, when the PR has one), not the
@@ -128,7 +130,8 @@ A test that goes red guards the place: name it. If every test stays green, nothi
 when `path:line` is wrong" joins the judgement calls.
 
 Then go through the judgement calls one by one. The human decides each: fix in this PR, follow-up ticket, or accept as
-is.
+is. Each line under "Built differently" in the trace's design card is one of them, whether or not `/implement` listed
+it: the human accepts the departure or sends it back.
 
 - **A follow-up** is a ticket of its own, written with `/to-tickets`; in a small project it is a line under "Not built"
   on the scope page, or a new slice when the human wants it built. Never add it as a comment on another ticket: it
@@ -150,6 +153,7 @@ Draft the record, show it, and post it as a PR comment only after the human conf
 
 **Depth:** quick | full: <reason> · **Head:** <short sha>
 **Trace:** <id>: its command passed | failed at <short sha> · or "none"
+**Design card:** built as agreed | <n> differences, each accepted or sent back · or "none"
 
 | Question | Answer, in short | Check |
 |---|---|---|
