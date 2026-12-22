@@ -61,8 +61,9 @@ wrote it; edit it by hand whenever the project changes.
 
 - **Traces:** <local | committed>
 
-In deliver mode, `/implement` writes a short trace with every pull request, in `docs/traces/`: the path through the
-changed lines, at most 8 steps, and one command that walks it, already run. `/pipeline:trace tour` puts the traces in
+In deliver and build-with-me mode, `/implement` writes a short trace with every pull request, in `docs/traces/`: the
+design card you agreed before the code and what was built differently, then the path through the changed lines, at
+most 8 steps, and one command that walks it, already run. `/pipeline:trace tour` puts the traces in
 reading order and `/pipeline:trace run` runs them all again.
 
 - **local:** `docs/traces/` is in `.gitignore`. The traces stay on this machine, out of the repository's history.

@@ -80,6 +80,8 @@ Pick the default in `/setup-project`. Change it for one ticket by adding a mode:
 - 🔒 **You name what Claude can't read.** At setup you list the files and folders that hold secrets or client data,
   and each becomes a rule Claude Code enforces on its file tools, in the session and in every agent. The stack card
   says what the rules don't stop and how the sandbox closes it.
+- 🧭 **You agree the design before the code.** Each ticket starts with one screen: a sketch, each part and its job,
+  and the decisions that are yours. The pull request's trace opens with that card and says where the code differs.
 - ✂️ **Small PRs.** One ticket is one PR of about 400 lines, tested at seams you agreed on before any code was written.
 - 👀 **Two reviewers that see different things.** One knows the project; the other reads only the code. In blind-graded
   tests, each caught defects the other missed. You choose once, at setup, which model each reviewer runs on. A test

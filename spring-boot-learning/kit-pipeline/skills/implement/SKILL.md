@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Build one ticket, the ready tickets of a spec, or the next slice of a small project's scope page, into a reviewed pull request: test-first in the project's build mode (learn, build-with-me or deliver), then automated checks, a review sized by the merge danger, fixes, a run trace of the change and a PR body. With the argument whole, it builds nothing: a fresh reviewer who knows nothing about the project reads all of it. Never merges."
+description: "Build one ticket, the ready tickets of a spec, or the next slice of a small project's scope page, into a reviewed pull request: a one-screen design card the human agrees before any code, then test-first in the project's build mode (learn, build-with-me or deliver), automated checks, a review sized by the merge danger, fixes, a run trace of the change and a PR body. With the argument whole, it builds nothing: a fresh reviewer who knows nothing about the project reads all of it. Never merges."
 disable-model-invocation: true
 ---
 
@@ -43,8 +43,27 @@ Carry on if the human says so.
 4. **Seams:** take the testing seams from the ticket or its spec. If none are written, propose them (the public
    interface, and what each seam catches and misses) and get them confirmed. The `tdd` skill tests only at agreed seams.
 
-Done when the title, the mode, the seams and the base branch are stated and agreed, and the ticket's open decisions
-are settled.
+5. **The design card**, in `deliver` and `build-with-me`, before any code is written. The ticket or the scope page
+   says what to build. Nothing so far says how the code will be shaped, and whoever writes the first file decides
+   that for every file after it. Read the code the work will touch, then draft one screen:
+   - **The point**, in one sentence: what this change adds and where it sits.
+   - **A sketch** of at most 12 lines: the path a request takes through the parts, top to bottom, with each new part
+     marked `new`.
+   - **The parts**, a table of at most eight rows: the part, whether it is new, changed or as is, its job in plain
+     words, and who calls it. A part is a class, a module, a file or a table, named as the code will name it.
+   - **Yours to decide**, at most five: the choices later work will build on. Where a rule lives, which part owns a
+     piece of state, the shape of the interface between two parts, a library. One line each, with your pick and what
+     it costs. A name, a format or anything easy to change later is not a decision: leave it out.
+
+   Show the card and wait. The human answers each decision and may change the sketch or the parts. Nothing is built
+   until they say the card is agreed. With several tickets or slices to build in parallel, agree every card before
+   any implementer starts. Keep the agreed card: the implementer builds to it (step 2) and the trace opens with it
+   (step 7). Post the answers with the cold read's, on the ticket; in a small project add each one to "Decided" on
+   the scope page in this PR. Skip the card when the human calls the work tiny or says "no card" with the command,
+   and in `learn`, where the design is the learner's to make.
+
+Done when the title, the mode, the seams and the base branch are stated and agreed, the ticket's open decisions are
+settled, and the design card is agreed.
 
 ## A slice of the scope page
 
@@ -56,7 +75,8 @@ argument is `scope`, with a slice number to pick one. Steps 1 to 8 apply with th
   exists for it. Build the first ready slice. In deliver mode, build every ready slice in parallel, each with its own
   implementer, worktree and PR. With none ready, say which pull request the next slice waits on, and stop.
 - **No cold read.** The human read and agreed the scope page, and "Decided" holds their answers. If the slice still
-  leaves open something that changes behaviour, ask once and add the answer to "Decided" in this PR.
+  leaves open something that changes behaviour, ask once and add the answer to "Decided" in this PR. The design card
+  still comes before the code: the scope page says what a slice does, never how the code is shaped.
 - **Seams.** The tests the slice's rows name under "Proved by". Confirm them only if a row names none.
 - **Build (step 2).** The branch is `slice/<n>-<slug>`. Give the implementer the scope page and the slice number. It
   builds what the slice's rows say and nothing else, and ticks the slice's box on its branch.
@@ -92,7 +112,8 @@ work is handed to. Run it when the last slice or ticket has merged and before th
 
 - **learn:** call the Skill tool with `learning-loop` for this ticket. The learner writes the code. Claude teaches,
   hints and answers through `mentor`, and writes no production code unless the learner asks for one example.
-- **build-with-me:** work in blocks of one idea and at most ~60 changed lines. First list the blocks and suggest
+- **build-with-me:** work in blocks of one idea and at most ~60 changed lines, in the order of the card's sketch.
+  First list the blocks and suggest
   which ones the human writes: the ideas new to them and the parts they'd have to explain to someone else, such as a
   prompt, a tool description, an eval case or a core rule. The plumbing goes to the implementer, and the human changes
   the split as they like. A block the human takes goes straight to **MINE** below. For each other block:
@@ -107,8 +128,14 @@ work is handed to. Run it when the last slice or ticket has merged and before th
 
   Record a wrong answer in `docs/learning/LESSONS.md` when the project has one. Never start the next block without OK.
 - **deliver:** start a fresh `implementer` in its own worktree, on a branch `ticket/<number>-<slug>` from the base
-  branch. Give it pointers, not copies: the ticket, the spec, the stack card, the agreed seams. It builds test-first
+  branch. Give it pointers, not copies: the ticket, the spec, the stack card, the agreed seams. Give it the agreed
+  design card in full, because it is not in the repository yet. It builds test-first
   with `tdd`, runs the narrow checks often and the full verify once at the end, and commits to its branch.
+
+**Building to the card,** in both modes: the implementer builds the parts the card names, with the jobs it gives them.
+Where the code shows the card is wrong, it builds what is right and reports each difference with its reason. An
+answer the human gave on the card is not the implementer's to change: when one can't be kept, it stops and that
+comes back to the human.
 
 Done when the ticket's acceptance criteria pass at the agreed seams and the full verify (container tests included) is
 green.
@@ -169,8 +196,9 @@ Sort the findings first. You hold the ticket, the spec and the seams; the fixer 
   evidence, and neither is having written the code: if the code alone doesn't show why it's fine, it's a judgement
   call.
 - **Structure:** a finding that a file or function does too many jobs, or that code or styles sit in the wrong place,
-  can't be contested with a plan, spec or ticket that names files or says how many there are. That plan was written
-  before the code existed. Fix it here when the split stays within this change's files. Otherwise it goes to the human
+  can't be contested with a plan, spec, ticket or design card that names files or says how many there are. Each was
+  written before the code existed. Fix it here when the split stays within this change's files, and add it to the
+  differences from the card. Otherwise it goes to the human
   as a judgement call, with the plan's line quoted as the thing to change.
 - **A weakened check** (an assertion removed or loosened, a test deleted or switched off, a lint rule silenced, a
   limit lowered, a CI step removed or allowed to fail) needs no further proof: the diff shows it. It can't be
@@ -214,32 +242,41 @@ through `/to-tickets`.
 
 ## 7. Open the pull request
 
-1. **The trace**, in deliver mode only: in `learn` and `build-with-me` the human wrote or watched every block. Write it
+1. **The trace**, in `deliver` and `build-with-me`: it is the record on the base branch of what went in, and it
+   opens with the design card and what was built differently. In `learn` the learner wrote the code, and a trace is
+   written only when they ask. Write it
    now, after the fixes, so it shows the code that will be reviewed. Start a fresh `general-purpose` subagent and give
    it:
-   - the worktree's path, to work in, and the base branch;
+   - the path of the checkout the branch is in (the implementer's worktree in deliver mode), to work in, and the
+     base branch;
    - `${CLAUDE_SKILL_DIR}/../trace/SKILL.md`, to follow its steps 2 to 7 for a `change` trace of this branch, with
      three differences: the diff is `git diff <base>...HEAD`, not `gh pr diff`; the id is the branch name with `/`
      as `-` (`ticket-42-renew`), and `change.what` is the ticket's or slice's title; and step 6's question is not
      asked;
    - the tests at the agreed seams, to choose the `run` command from;
+   - the agreed design card, and every difference the implementer and the fixes reported, for the trace's `design`
+     (`${CLAUDE_SKILL_DIR}/../trace/reference/trace-format.md`, "The design card"). It checks each part and each
+     decision against the diff and adds any difference nobody reported. With no card, it writes no `design`;
    - when the stack card's "Traces" line says `local`: the main checkout's `docs/traces/`. It copies the
      `*.trace.json` files from there into the worktree's `docs/traces/` before it starts, so it can link to them.
 
-   It builds its own file with `--run` and reports the trace's path, how the run went, and how many steps have lines
-   of their own and how many are links. A failed run stops here: a wrong command is corrected; code that fails is a
-   confirmed must-fix, back to step 5. Then, when traces are `committed`, it commits `docs/traces/<id>.trace.json`,
+   It builds its own file with `--run` and reports the trace's path, how the run went, how many steps have lines
+   of their own and how many are links, and what was built differently from the card. A failed run stops here: a
+   wrong command is corrected; code that fails is a confirmed must-fix, back to step 5. Then, when traces are `committed`, it commits `docs/traces/<id>.trace.json`,
    `<id>.md` and `README.md` to the branch. When they are `local`, you copy those three files from the worktree into
-   the main checkout's `docs/traces/`.
+   the main checkout's `docs/traces/`. In build-with-me the branch is already in the main checkout, and nothing is
+   copied either way.
 2. Call the Skill tool with `pr` to write the body: summary as a picture, evidence before and after, merge danger.
    Add one line for the trace: `Trace: docs/traces/<id>.md · run passed at <sha>`, with "(local, not in the
-   repository)" when traces are local.
+   repository)" when traces are local. Under it, when there was a card: `Design card: built as agreed`, or
+   `Design card: built differently in <n> places` followed by those lines, copied from the trace.
 3. For evidence, show the test that failed before the change and passes after it. For a visible change, have
    `e2e-tester` take a screenshot of the running app with the Playwright MCP.
 4. Push the branch (`git push -u origin <branch>`) and open the PR with `gh pr create`, its body ending in
    `Closes #<ticket>`.
-5. Post the judgement calls and a one-line summary per reviewer as a PR comment. Its first line says how the change
-   was built and reviewed, because `/human-review` sizes itself from it:
+5. Post the judgement calls and a one-line summary per reviewer as a PR comment. Each difference from the design
+   card is a judgement call: the human agreed the card, so the human accepts a departure from it or sends it back.
+   The comment's first line says how the change was built and reviewed, because `/human-review` sizes itself from it:
    `Built in: <mode> · Automated review: <light | full> (<reason>)`.
    Its last part is the time and usage. Run `bash "${CLAUDE_SKILL_DIR}/usage.sh" implement` just before you post,
    and paste what it prints, unchanged. It adds up every reply of this session and of each agent since the command
@@ -248,5 +285,6 @@ through `/to-tickets`.
 
 ## 8. Stop
 
-Report the PR link, the trace's path and how its run went, the reviewer summaries, the judgement calls, the
+Report the PR link, the trace's path and how its run went, what was built differently from the design card, the
+reviewer summaries, the judgement calls, the
 time-and-usage table as it was posted, and the next step: `/human-review <PR>`, in a fresh session (`/clear` first). The human merges; this skill never does, and the merge guard blocks it anyway.

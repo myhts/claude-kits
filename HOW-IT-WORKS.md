@@ -185,21 +185,25 @@ goes to you.
   reviewers are other agents again. None shares a memory with the others, so nobody defends their own work.
 - **In a normal team:** a developer builds test-first, opens a pull request, and colleagues review it.
 
-### The five ideas inside it
+### The six ideas inside it
 
 1. **Read it cold.** An agent that never saw the planning restates the ticket. If its version differs from what you
    meant, the ticket is unclear, and you fix that before any code exists.
-2. **Red, then green.** Each behaviour starts as a test that fails, followed by just enough code to pass it. Both runs
+2. **A design card before the code.** The ticket says what to build, not how the code is shaped, and whoever writes
+   the first file decides that for every file after it. So Claude shows one screen first: a sketch of the path, each
+   part and its job, and at most five decisions that are yours. Nothing is built until you agree it. The pull
+   request's trace opens with the card and lists what was built differently, and each difference is yours to accept.
+3. **Red, then green.** Each behaviour starts as a test that fails, followed by just enough code to pass it. Both runs
    are kept as proof. A test written after the code tends to agree with the code, right or wrong.
-3. **Two reviewers who know different things.** The project reviewer knows your rules and your ticket. The blind
+4. **Two reviewers who know different things.** The project reviewer knows your rules and your ticket. The blind
    reviewer reads no documentation and is never told what the feature is for, so it judges what the code does. In
    blind-graded tests, each caught defects the other missed.
-4. **The review is sized by the risk.** A change that is easy to undo, touches little and was built whole by the agent
+5. **The review is sized by the risk.** A change that is easy to undo, touches little and was built whole by the agent
    gets the project reviewer only, and one round. A change that is hard to undo or touches a lot gets both reviewers,
    the security and deploy reviewers where they apply, and a second look at the fixes. So does any code you wrote
    yourself or built block by block. Each reviewer runs on the model your stack card names. You chose that once at
    setup, so no ticket stops to ask, and every review says in one line what it used and how to change it.
-5. **Findings need proof.** A reviewer can be wrong too. Claude confirms each must-fix in the code before anyone fixes
+6. **Findings need proof.** A reviewer can be wrong too. Claude confirms each must-fix in the code before anyone fixes
    it, and "it was intended" does not count as evidence.
 
 ### Three build modes

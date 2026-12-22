@@ -114,7 +114,7 @@ joined by hyphens. `commit` is `git rev-parse --short HEAD`.
   |---|---|
   | `bug` | `together`: the steps that cause it between them, and how · `follow`: one value followed through as a table, with a `note` when the values were worked out by hand · `misses` on each `guard` |
   | `how` | `watch` on each part: a request to send, a log line, a query or a test that shows it, built from commands the project already has (the stack card, its scripts) · `stop` on the steps worth a breakpoint |
-  | `change` | `change.what` · `changed` and `before` on each step the pull request touches |
+  | `change` | `change.what` · `changed` and `before` on each step the pull request touches · `design`, when `/implement` hands over a design card: the card as it was agreed, and in `differs` each place the code departs from it. Check every part and every decision of the card against the diff yourself; the builder's own list is a start, not the answer |
 
 - **`run`:** one command that walks this path, runs on its own and exits: the narrowest test command on the stack
   card, named down to the test that goes through these steps. `shows` says in one sentence what a pass shows. When no

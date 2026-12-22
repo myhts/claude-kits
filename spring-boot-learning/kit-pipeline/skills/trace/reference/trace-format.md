@@ -50,6 +50,7 @@ Text fields take a little Markdown: `` `code` `` and `**bold**`. Write each one 
 | `leftOut` | one line on what the trace leaves out because it does not bear on the question |
 | `stopped` | `{ "after": 9, "why": "…" }`: the next hop after step 9 could not be found. `why` says what is missing and what you searched for: "the handler is chosen at run time", or "nothing in this repository serves `/api/orders`: no route or controller matches it". Steps may follow it when the request can be picked up again further on, such as the reply arriving back in the browser. The page says at the top, under that part's table and on the step's card that the path is lost there |
 | `change` | `{ "what": "PR 31: return the first order for a key seen before" }`. A `change` trace must have it |
+| `design` | in a `change` trace: [the design card](#the-design-card) agreed before the code was written, and where the code differs from it. The page shows it first |
 
 ## The run
 
@@ -65,6 +66,29 @@ Text fields take a little Markdown: `` `code` `` and `**bold**`. Write each one 
 | `result`, `at`, `on` | `passed` or `failed`, the commit it ran at (or `uncommitted`), and the date. **Only `trace-build --run` writes them**: it runs the command and records what happened |
 
 The page's first line says how the last run went, or that the trace was never run, or that it names no command.
+
+## The design card
+
+`/implement` agrees a design card with the human before any code is written, and hands it to whoever writes the
+trace. It goes into the data as it was agreed. Only `differs` is written afterwards.
+
+```json
+"design": {
+  "point": "A limit on orders per customer goes in front of `create`: one new file counts, and the controller only asks it.",
+  "sketch": ["POST /orders", "   |", "OrderController.create --asks--> rateLimit.allow (new) --counts in--> Redis"],
+  "parts": [{ "name": "`rateLimit.allow`", "state": "new", "job": "Says whether this customer may order now", "calledBy": "`OrderController.create`" }],
+  "decided": [["Where is the count kept?", "In Redis, so every API instance sees the same count."]],
+  "differs": ["The card had the limit in the stack's settings. It is a constant in `rateLimit.ts`: nothing else reads it yet."]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `point` | one sentence: what the change adds and where it sits |
+| `sketch` | the path a request takes through the parts, top to bottom, one string a line. At most 12 lines; keep them under 80 characters |
+| `parts` | at most eight. `name` is the part as the code names it: a class, a module, a file, a table. `state` is `new`, `changed` or `as is`. `job` is what it does, in plain words. `calledBy` names who calls it |
+| `decided` | at most five `[question, answer]` pairs: the choices the human made on the card |
+| `differs` | what was built differently from the card, one sentence each, with the reason. `[]` when it was built as agreed. Check every part and every decision against the diff before writing `[]` |
 
 ## A step
 
@@ -108,7 +132,7 @@ marks this purchase attempt" is what the reader needs.
 |---|---|---|
 | `bug` | why does this go wrong? | `together` as "Steps 2, 3 and 6 together cause it" · `follow` · every `guard` with its `misses`, as "Why the existing checks do not catch it" |
 | `how` | how does this work? | `together` when a few steps, marked `key`, carry the answer · "How to watch it live", from each part's `watch` and each step's `stop` |
-| `change` | what path does this change sit on? | "What the change touches": every step with `changed` lines, and its `before`. At most 8 steps with lines of their own; steps an earlier trace shows are `same` |
+| `change` | what path does this change sit on? | "The design, agreed first", when the trace has a `design`: the card, and what was built differently · "What the change touches": every step with `changed` lines, and its `before`. At most 8 steps with lines of their own; steps an earlier trace shows are `same` |
 
 Every kind may use `follow`, `watch` and `stop`. The table says what a reader of that kind expects to find.
 
@@ -136,7 +160,9 @@ Run them from the repository root, or pass `--repo <root>`.
 - `next`, `together`, `check` or `stopped` names a step that does not exist;
 - a `stop` marked `"hit"` or a `data` sits on a step whose `seen` is `read`;
 - a note or a `stop` names a line outside the step's `where`, or a `stop` names a blank line;
-- a `bug` trace has no `together`, or a `change` trace has no `changed` lines.
+- a `bug` trace has no `together`, or a `change` trace has no `changed` lines;
+- a `design` has no `point`, `sketch`, `parts` or `differs`, a sketch of more than 12 lines, more than eight parts or
+  more than five decisions.
 
 It warns, and still builds, about a trace with no `run`, a step with no notes, a guard with no `misses`, a `bug` trace with no `cause`,
 `key` steps with no `together`, a part of more than seven steps, an `answer`, a `say` or a card heading that is too

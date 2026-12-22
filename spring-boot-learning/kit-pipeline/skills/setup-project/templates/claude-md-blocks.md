@@ -26,8 +26,11 @@ Stack, commands and build mode: `docs/agents/stack.md`. Choose the path by size:
 - **Anything bigger:** `/grill-with-docs` first; for an event-driven domain it also loads `event-storming`.
 - **Bigger than one session, or foggy:** `/wayfinder`, then `/to-spec` and `/to-tickets`.
 - **Each ticket:** `/implement <ticket>`. **Each PR:** `/human-review <PR>`, then the human merges.
-- **Traces:** a PR built in deliver mode comes with a short trace in `docs/traces/`, its command already run. Read
-  them in the order `docs/traces/README.md` gives; `/pipeline:trace run` runs them all again.
+- **Design card:** `/implement` shows one screen before any code: a sketch, each part and its job, and the
+  decisions that are yours. Nothing is built until you agree it.
+- **Traces:** each PR comes with a short trace in `docs/traces/`. It opens with that card and what was built
+  differently, and its command has already run. Read them in the order `docs/traces/README.md` gives;
+  `/pipeline:trace run` runs them all again.
 - **Simple means less behaviour, not fewer files.** Each file has one job. A plan, spec or ticket says what the work
   does; it never fixes a list or a number of files.
 - **Between phases:** continue if the next phase needs this one's reasoning; otherwise clear, hand off, use a subagent
@@ -47,8 +50,11 @@ Stack, commands, size and build mode: `docs/agents/stack.md`. This project is **
 - **Scope:** build only what has a row on the scope page. Anything else, however sensible, is proposed as a line
   under "Not built" and stays out until the human moves it.
 - **Each slice:** `/implement scope`. **Each PR:** `/human-review <PR>`, then the human merges.
-- **Traces:** a PR built in deliver mode comes with a short trace in `docs/traces/`, its command already run. Read
-  them in the order `docs/traces/README.md` gives; `/pipeline:trace run` runs them all again.
+- **Design card:** `/implement` shows one screen before any code: a sketch, each part and its job, and the
+  decisions that are yours. Nothing is built until you agree it.
+- **Traces:** each PR comes with a short trace in `docs/traces/`. It opens with that card and what was built
+  differently, and its command has already run. Read them in the order `docs/traces/README.md` gives;
+  `/pipeline:trace run` runs them all again.
 - **Simple means less behaviour, not fewer files.** Each file has one job. A plan, spec or ticket says what the work
   does; it never fixes a list or a number of files.
 - **Tiny change** (one idea, easy to redo): make it, then open a PR.
